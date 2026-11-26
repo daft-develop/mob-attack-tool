@@ -111,12 +111,15 @@ test.describe.serial('individual damage cards with midi-qol', () => {
     const since = await attackThreeTimes(gm, setup, [20, 20, 19])
 
     // midi-qol posts each hit's damage as its own chat card once that workflow resolves,
-    // with the flavor we pass as the card's title (the message's own flavor stays empty)
-    const titleOf = m => m.content.match(/<span class="title">([^<]*)<\/span>/)?.[1] ?? ''
-    const damageTitles = async () => (await messagesAfter(gm, since))
-      .filter(m => m.content.includes('midi-chat-card'))
-      .map(titleOf)
-      .filter(title => title.startsWith(`${WEAPON} - `))
+    // titled with the flavor we pass. dnd5e 6 renders the card from system data, so its
+    // content is empty and the title is the item name midi-qol keeps in its flags; earlier
+    // versions put it in the card's HTML (the message's own flavor stays empty)
+    const damageTitles = async () => (await gm.evaluate((since) => {
+      const messages = game.messages.contents
+      const start = since ? messages.findIndex(m => m.id === since) + 1 : 0
+      return messages.slice(start).map(m =>
+        m.flags?.['midi-qol']?.itemData?.name ?? m.content?.match(/<span class="title">([^<]*)<\/span>/)?.[1] ?? '')
+    }, since)).filter(title => title.startsWith(`${WEAPON} - `))
     await expect.poll(async () => (await damageTitles()).length, { timeout: 30_000 }).toBe(3)
 
     // crit dice go on the first damage rolls, one per crit, whichever attacks crit,
