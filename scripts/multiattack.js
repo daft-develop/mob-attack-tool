@@ -1,6 +1,35 @@
 import { getScalingFactor } from './core/damage.js'
 
-export function getMultiattackFromActor(weaponName, actorData, weapons, options) {
+/**
+ * Plain-text description of an actor's Multiattack or Extra Attack item.
+ * Enriches the HTML (so @UUID links and similar become their labels), then
+ * takes the text content, which decodes entities such as &nbsp; and &amp;,
+ * and collapses whitespace so the multiattack parser can split on spaces.
+ * @param {Actor5e} actor - The actor to inspect.
+ * @returns {Promise<string>} The description, or '' if the actor has neither item.
+ */
+export async function flattenMultiExtraDesc(actor) {
+  // Multiattack first, as the parser reads it, whatever the item order
+  const items = actor.items.contents
+  const multiAttackItem = items.find(i => i.name.startsWith('Multiattack'))
+    ?? items.find(i => i.name.startsWith('Extra Attack'))
+
+  const html = multiAttackItem?.system?.description?.value
+  if (!html) {
+    return ''
+  }
+
+  const enriched = await foundry.applications.ux.TextEditor.implementation.enrichHTML(
+    html,
+    { relativeTo: multiAttackItem },
+  )
+
+  const div = document.createElement('div')
+  div.innerHTML = enriched
+  return div.textContent.replace(/\s+/g, ' ').trim()
+}
+
+export async function getMultiattackFromActor(weaponName, actorData, weapons, options) {
   // If attacker has only one weapon and no multiattack, autoselect it
   let multiattack = [1, Object.keys(weapons).length === 1]
   let weaponData = actorData.items.getName(weaponName)
@@ -16,16 +45,7 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, options)
     }
 
     // Find Multiattack description
-    let desc = actorData.items.contents.filter(i => i.name.startsWith('Multiattack'))[0].system.description.value
-    if (desc.endsWith('.</p>')) {
-      desc = desc.slice(0, -5)
-    }
-
-    // Strip description of html tags
-    desc = desc.replace(/(<([^>]+)>)/gi, '')
-
-    // Remove &nbsp; and trailing whitespaces
-    desc = desc.replace(/&nbsp;/g, ' ').trim()
+    let desc = await flattenMultiExtraDesc(actorData)
 
     // First split multiattack description in general and specific parts
     let attackIndex = desc.indexOf(`attack`)
