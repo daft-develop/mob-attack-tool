@@ -26,9 +26,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
 
   for (let actor of actorList) {
     if (monsters[actor.id]) {
-      if (monsters[actor.id].id === actor.id) {
-        monsters[actor.id].amount += 1
-      }
+      monsters[actor.id].amount += 1
     }
     else {
       monsters[actor.id] = { id: actor.id, amount: 1, optionVisible: false, img: actor.img, name: actor.name }
@@ -42,24 +40,23 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     let multiattackDesc
     const getMultiattackDesc = async () => (multiattackDesc ??= await flattenMultiExtraDesc(actor))
 
-    if (monsters[actor.id]) {
-      if (!monsters[actor.id].optionVisible) {
-        let monsterData = {
-          id: monsters[actor.id].id,
-          amount: monsters[actor.id].amount,
-          actorId: monsters[actor.id].id,
-          actorAmount: `${monsters[actor.id].amount}x`,
-          actorImg: monsters[actor.id].img,
-          actorNameImg: monsters[actor.id].name.replace(' ', '-'),
-          actorName: monsters[actor.id].name,
-          weapons: {},
-        }
-        monsters[actor.id] = { ...monsterData }
-        monsters[actor.id].optionVisible = true
-        if (game.settings.get(moduleName, 'showMultiattackDescription')) {
-          // '' when the actor doesn't have multi or extra attack; the template hides it when empty
-          monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
-        }
+    // the first loop gave every actor an entry; fill it in on the actor's first pass
+    if (!monsters[actor.id].optionVisible) {
+      let monsterData = {
+        id: monsters[actor.id].id,
+        amount: monsters[actor.id].amount,
+        actorId: monsters[actor.id].id,
+        actorAmount: `${monsters[actor.id].amount}x`,
+        actorImg: monsters[actor.id].img,
+        actorNameImg: monsters[actor.id].name.replace(' ', '-'),
+        actorName: monsters[actor.id].name,
+        weapons: {},
+      }
+      monsters[actor.id] = { ...monsterData }
+      monsters[actor.id].optionVisible = true
+      if (game.settings.get(moduleName, 'showMultiattackDescription')) {
+        // '' when the actor doesn't have multi or extra attack; the template hides it when empty
+        monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
       }
     }
 
@@ -90,8 +87,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         if (preChecked) numCheckedWeapons++
       }
       let damageData = getDamageFormulaAndType(weaponData, false)
-      damageData = (typeof damageData[0][0] === 'undefined') ? '0' : damageData[0][0]
-      maxDamage = new Roll(damageData).alter(((numAttacksTotal > 1) ? numAttacksTotal : 1), 0, { multiplyNumeric: true })
+      maxDamage = new Roll(damageData[0][0]).alter(((numAttacksTotal > 1) ? numAttacksTotal : 1), 0, { multiplyNumeric: true })
       maxDamage = await maxDamage.evaluate({ maximize: true })
       maxDamage = maxDamage.total
       damageData = getDamageFormulaAndType(weaponData, false)
@@ -164,7 +160,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         if (j === 0) {
           monsters[actor.id]['weapons'][weaponID] = { ...labelData }
         }
-        else if (j === 1) {
+        else {
           monsters[actor.id]['weapons'][weaponID + ` (${game.i18n.localize('Versatile')})`] = { ...labelData }
         }
       }
