@@ -80,4 +80,73 @@ test.describe.serial('midi-qol', () => {
     const isMidiCard = m => m.type.startsWith('midi-qol.') || m.content.includes('midi-qol-damage-card')
     await expect.poll(async () => (await messagesAfter(gm, since)).filter(isMidiCard).length, { timeout: 15_000 }).toBeGreaterThan(0)
   })
+
+  // SRD 5.2 weapons describe themselves with enrichers such as [[/attack extended]].
+  // midi-qol swaps the weapon's activities for a single damage activity, so they
+  // would show as raw text; the card is given the weapon with its description blanked.
+  for (const mobRules of ['individual', 'mob2024']) {
+    test(`the damage card leaves out the weapon description (${mobRules})`, async ({ gm }) => {
+      const description = '<p>[[/attack extended]] 5 ([[/damage extended]]) Slashing damage. Keen edge.</p>'
+      // every attacker's own Longsword, so whichever the dialog uses has it
+      const previous = await gm.evaluate(async ({ ids, description }) => {
+        const values = []
+        for (const id of ids) {
+          const item = canvas.tokens.get(id).actor.items.getName('Longsword')
+          values.push(item.system.description.value)
+          await item.update({ 'system.description.value': description })
+        }
+        return values
+      }, { ids: attackers, description })
+      const previousRules = await setModuleSettings(gm, { mobRules })
+      const warnings = []
+      const onConsole = (msg) => {
+        if (msg.text().includes('No formula or linked activity')) warnings.push(msg.text())
+      }
+      gm.on('console', onConsole)
+
+      try {
+        await selectTokens(gm, attackers)
+        await targetTokens(gm, [target])
+        const dialog = await openMobDialog(gm)
+        await useOnlyWeapons(dialog, [longswordIds[0]])
+
+        const since = await lastMessageId(gm)
+        // mob rules rolls no attacks, so these stay queued until clearDice
+        await queueDice(gm, [15, 15, 15])
+        await executeMobAttack(dialog)
+        const isMidiCard = m => m.type.startsWith('midi-qol.') || m.content.includes('midi-qol-damage-card')
+        await expect.poll(async () => (await messagesAfter(gm, since)).filter(isMidiCard).length, { timeout: 15_000 }).toBeGreaterThan(0)
+
+        // the stored content and the card as rendered in the chat log
+        const cards = await gm.evaluate((since) => {
+          const messages = game.messages.contents
+          const start = since ? messages.findIndex(m => m.id === since) + 1 : 0
+          return messages.slice(start).map(m => ({
+            id: m.id,
+            type: m.type,
+            content: m.content ?? '',
+            rendered: document.querySelector(`#chat [data-message-id="${m.id}"]`)?.innerHTML ?? '',
+            text: document.querySelector(`#chat [data-message-id="${m.id}"]`)?.textContent.replace(/\s+/g, ' ') ?? '',
+          }))
+        }, since)
+        for (const card of cards) {
+          expect(card.content, `stored content of ${card.type} ${card.id}`).not.toContain('[[/')
+          expect(card.rendered, `rendered ${card.type} ${card.id}`).not.toContain('[[/')
+        }
+        // no card carries the description, like the module's own cards without midi-qol
+        for (const card of cards) expect(card.text, `text of ${card.type} ${card.id}`).not.toContain('Keen edge')
+        expect(warnings).toEqual([])
+      }
+      finally {
+        gm.off('console', onConsole)
+        await clearDice(gm)
+        await setModuleSettings(gm, previousRules)
+        await gm.evaluate(async ({ ids, values }) => {
+          for (const [i, id] of ids.entries()) {
+            await canvas.tokens.get(id).actor.items.getName('Longsword').update({ 'system.description.value': values[i] })
+          }
+        }, { ids: attackers, values: previous })
+      }
+    })
+  }
 })

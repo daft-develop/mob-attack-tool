@@ -1,10 +1,9 @@
 import { getScalingFactor } from './core/damage.js'
+import { flattenEnrichedHTML } from './foundry/text.js'
 
 /**
- * Plain-text description of an actor's Multiattack or Extra Attack item.
- * Enriches the HTML (so @UUID links and similar become their labels), then
- * takes the text content, which decodes entities such as &nbsp; and &amp;,
- * and collapses whitespace so the multiattack parser can split on spaces.
+ * Plain-text description of an actor's Multiattack or Extra Attack item,
+ * flattened (see flattenEnrichedHTML) so the multiattack parser can split on spaces.
  * @param {Actor5e} actor - The actor to inspect.
  * @returns {Promise<string>} The description, or '' if the actor has neither item.
  */
@@ -13,20 +12,7 @@ export async function flattenMultiExtraDesc(actor) {
   const items = actor.items.contents
   const multiAttackItem = items.find(i => i.name.startsWith('Multiattack'))
     ?? items.find(i => i.name.startsWith('Extra Attack'))
-
-  const html = multiAttackItem?.system?.description?.value
-  if (!html) {
-    return ''
-  }
-
-  const enriched = await foundry.applications.ux.TextEditor.implementation.enrichHTML(
-    html,
-    { relativeTo: multiAttackItem },
-  )
-
-  const div = document.createElement('div')
-  div.innerHTML = enriched
-  return div.textContent.replace(/\s+/g, ' ').trim()
+  return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
 }
 
 export async function getMultiattackFromActor(weaponName, actorData, weapons, options) {

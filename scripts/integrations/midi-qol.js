@@ -15,6 +15,26 @@ export function isMidiQolEnabled() {
 }
 
 /**
+ * The item data to give a DamageOnlyWorkflow for a weapon: its source data with
+ * the description blanked. midi-qol builds its card from a copy of the item with
+ * its activities replaced by a single damage activity, so enrichers in the
+ * description such as [[/attack extended]] would find no attack and show as raw
+ * text. Blank, the card carries no description, like the module's own damage
+ * cards when midi-qol is not enabled.
+ * @param {Item5e} weaponData - the weapon
+ * @returns {object} the item's source data with its descriptions blanked
+ */
+export function getMidiItemData(weaponData) {
+  const itemData = weaponData.toObject()
+  const description = itemData.system?.description
+  if (description) {
+    description.value = ''
+    description.chat = ''
+  }
+  return itemData
+}
+
+/**
  * Apply an evaluated damage roll through a midi-qol DamageOnlyWorkflow
  * @param {Item5e} weaponData - the weapon used
  * @param {Roll} damageRoll - the evaluated damage roll
@@ -24,6 +44,9 @@ export function isMidiQolEnabled() {
  * @returns {Promise<object>} the midi-qol workflow
  */
 export async function runDamageOnlyWorkflow(weaponData, damageRoll, damageType, targetToken, flavor) {
+  // itemData, unlike item, needs no saved document. midi-qol changes the object it
+  // is given (it deletes the activities), so each workflow gets its own
+  const itemData = getMidiItemData(weaponData)
   return new MidiQOL.DamageOnlyWorkflow(
     weaponData.actor,
     targetToken ?? undefined,
@@ -33,7 +56,7 @@ export async function runDamageOnlyWorkflow(weaponData, damageRoll, damageType, 
     damageRoll,
     {
       flavor,
-      item: weaponData,
+      itemData,
       itemCardUuid: `new`,
     },
   )

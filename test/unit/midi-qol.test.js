@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { callMidiMacro, callOnUseMacroForHits, isMidiQolEnabled, runDamageOnlyWorkflow, waitForMidiRollComplete } from '../../scripts/integrations/midi-qol.js'
+import { callMidiMacro, callOnUseMacroForHits, getMidiItemData, isMidiQolEnabled, runDamageOnlyWorkflow, waitForMidiRollComplete } from '../../scripts/integrations/midi-qol.js'
 
 let settings
 let moduleActive
@@ -24,8 +24,29 @@ describe('isMidiQolEnabled', () => {
   })
 })
 
+describe('midi-qol item data', () => {
+  it('blanks the description and keeps the rest of the source data', () => {
+    const weapon = { toObject: () => ({
+      name: 'Scimitar',
+      system: {
+        activities: { attack: { type: 'attack' } },
+        description: { value: '<p>[[/attack extended]] Hit: 5 slashing</p>', chat: '<p>Slash.</p>' },
+      },
+    }) }
+    const itemData = getMidiItemData(weapon)
+    expect(itemData.system.description).toEqual({ value: '', chat: '' })
+    // midi-qol replaces the activities itself
+    expect(itemData.system.activities).toEqual({ attack: { type: 'attack' } })
+  })
+
+  it('handles item data with no description', () => {
+    expect(getMidiItemData({ toObject: () => ({ name: 'Claw', system: {} }) })).toEqual({ name: 'Claw', system: {} })
+  })
+})
+
 describe('runDamageOnlyWorkflow', () => {
-  const weapon = { actor: { name: 'Goblin' } }
+  const source = () => ({ name: 'Scimitar', system: { description: { value: '<p>Slash.</p>', chat: '' } } })
+  const weapon = { actor: { name: 'Goblin' }, toObject: source }
   const roll = { total: 9 }
 
   beforeEach(() => {
@@ -34,10 +55,14 @@ describe('runDamageOnlyWorkflow', () => {
     }) }
   })
 
-  it('applies the roll to the target with the flavor and item', async () => {
+  it('applies the roll to the target with the flavor and the weapon\'s item data', async () => {
     const target = { id: 'target' }
     const workflow = await runDamageOnlyWorkflow(weapon, roll, 'slashing', target, 'Scimitar - Damage Roll')
-    expect(workflow.args).toEqual([weapon.actor, target, 9, 'slashing', [target], roll, { flavor: 'Scimitar - Damage Roll', item: weapon, itemCardUuid: 'new' }])
+    expect(workflow.args).toEqual([weapon.actor, target, 9, 'slashing', [target], roll, {
+      flavor: 'Scimitar - Damage Roll',
+      itemData: { name: 'Scimitar', system: { description: { value: '', chat: '' } } },
+      itemCardUuid: 'new',
+    }])
   })
 
   it('passes no target when there is none', async () => {
