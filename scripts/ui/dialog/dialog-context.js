@@ -36,6 +36,12 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   }
 
   for (let actor of actorList) {
+    // The Multiattack / Extra Attack description, flattened at most once per actor
+    // and shared by the dialog and the multiattack parser (enriching is async and
+    // may resolve @UUID links)
+    let multiattackDesc
+    const getMultiattackDesc = async () => (multiattackDesc ??= await flattenMultiExtraDesc(actor))
+
     if (monsters[actor.id]) {
       if (!monsters[actor.id].optionVisible) {
         let monsterData = {
@@ -52,7 +58,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         monsters[actor.id].optionVisible = true
         if (game.settings.get(moduleName, 'showMultiattackDescription')) {
           // '' when the actor doesn't have multi or extra attack; the template hides it when empty
-          monsters[actor.id]['multiattackDesc'] = await flattenMultiExtraDesc(actor)
+          monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
         }
       }
     }
@@ -80,7 +86,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     let autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
     for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
       if (autoDetect === 2) {
-        [numAttacksTotal, preChecked] = await getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options)
+        [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
         if (preChecked) numCheckedWeapons++
       }
       let damageData = getDamageFormulaAndType(weaponData, false)
@@ -121,7 +127,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         }
         numAttacksTotal = 1, preChecked = false
         autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
-        if (autoDetect > 0) [numAttacksTotal, preChecked] = await getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options)
+        if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
         if (autoDetect === 1 || isVersatile) preChecked = false
         let weaponRangeText
         if (attackData.range.long > 0) {

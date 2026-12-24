@@ -46,6 +46,6 @@ describe('getMultiattackFromActor', () => {
   it('counts attacks when the number is followed by a non-breaking space', async () => {
     const actor = makeActor([greatclub, multiattack('<p>The ogre makes two&nbsp;attacks with its greatclub.</p>')])
     const weapons = { a: {}, b: {} }
-    expect(await getMultiattackFromActor('Greatclub', actor, weapons, {})).toEqual([2, true])
+    expect(getMultiattackFromActor('Greatclub', actor, weapons, {}, await flattenMultiExtraDesc(actor))).toEqual([2, true])
   })
 })

@@ -15,7 +15,16 @@ export async function flattenMultiExtraDesc(actor) {
   return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
 }
 
-export async function getMultiattackFromActor(weaponName, actorData, weapons, options) {
+/**
+ * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
+ * @param {string} weaponName - the weapon's name
+ * @param {Actor5e} actorData - the weapon's actor
+ * @param {object} weapons - every weapon in the dialog, by item id
+ * @param {object} options - checkMaxDamageWeapon / maxDamageWeapon from prepareMonsters
+ * @param {string} desc - the actor's flattenMultiExtraDesc, flattened once per actor by the caller
+ * @returns {[number, boolean]} the number of attacks and whether the weapon is pre-checked
+ */
+export function getMultiattackFromActor(weaponName, actorData, weapons, options, desc) {
   // If attacker has only one weapon and no multiattack, autoselect it
   let multiattack = [1, Object.keys(weapons).length === 1]
   let weaponData = actorData.items.getName(weaponName)
@@ -29,9 +38,6 @@ export async function getMultiattackFromActor(weaponName, actorData, weapons, op
         multiattack = [getScalingFactor(weaponData), false]
       }
     }
-
-    // Find Multiattack description
-    let desc = await flattenMultiExtraDesc(actorData)
 
     // First split multiattack description in general and specific parts
     let attackIndex = desc.indexOf(`attack`)
