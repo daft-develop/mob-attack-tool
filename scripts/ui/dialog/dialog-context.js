@@ -84,7 +84,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     // only flatten the description when the parser reads it
     const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
     const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
-    const detected = await detectMultiattacks(actorWeapons, desc, autoDetect, formulas)
+    const detected = detectMultiattacks(actorWeapons, desc, autoDetect, formulas)
 
     for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)

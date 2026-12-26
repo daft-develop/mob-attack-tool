@@ -1,5 +1,5 @@
 import { getActivityFromItem, isMobAttackItem } from './core/attack.js'
-import { getMaxDamage, getScalingFactor } from './core/damage.js'
+import { getAverageDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
 
 /**
@@ -214,14 +214,14 @@ export function getMultiattackFromActor(weaponData, desc) {
 /**
  * Attack counts and pre-checks for the weapons one token adds to the dialog
  * With autoDetect 2, when the Multiattack checks none of them, the weapon with the
- * highest maximum damage (first damage part, times its attacks) is checked instead
+ * highest average damage (all damage parts, times its attacks) is checked instead
  * @param {Object<string, Item5e>} actorWeapons - the token's new weapons, by item id
  * @param {string} desc - the token's flattenMultiExtraDesc
  * @param {number} autoDetect - the autoDetectMultiattacks setting: 0 off, 1 counts only, 2 counts and checks
  * @param {Object<string, string[]>} damageFormulas - each weapon's normal damage formulas, by item id
- * @returns {Promise<Object<string, [number, boolean]>>} item id → [number of attacks, pre-checked]
+ * @returns {Object<string, [number, boolean]>} item id → [number of attacks, pre-checked]
  */
-export async function detectMultiattacks(actorWeapons, desc, autoDetect, damageFormulas) {
+export function detectMultiattacks(actorWeapons, desc, autoDetect, damageFormulas) {
   const detected = {}
   for (const [id, weapon] of Object.entries(actorWeapons)) {
     detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon, desc) : [1, false]
@@ -231,16 +231,14 @@ export async function detectMultiattacks(actorWeapons, desc, autoDetect, damageF
 
   // nothing is checked: check the weapon that deals the most damage
   let highestDamage = 0
-  let maxDamageWeapon
-  for (const [id, weapon] of Object.entries(actorWeapons)) {
-    const maxDamage = await getMaxDamage(damageFormulas[id][0], detected[id][0])
-    if (highestDamage < maxDamage) {
-      highestDamage = maxDamage
-      maxDamageWeapon = weapon
+  let bestId
+  for (const id of Object.keys(actorWeapons)) {
+    const damage = getAverageDamage(damageFormulas[id]) * Math.max(detected[id][0], 1)
+    if (highestDamage < damage) {
+      highestDamage = damage
+      bestId = id
     }
   }
-  for (const [id, weapon] of Object.entries(actorWeapons)) {
-    if (weapon === maxDamageWeapon) detected[id][1] = true
-  }
+  if (bestId !== undefined) detected[bestId][1] = true
   return detected
 }

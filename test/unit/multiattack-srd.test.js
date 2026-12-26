@@ -420,6 +420,13 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(availableAttacks).toEqual({ scimitar: 2, handaxe: 1 })
   })
 
+  // with nothing checked, the weapon with the highest average damage over all its damage
+  // parts is: the dagger's poison (1d4 + 3d6, average 13) beats the greatsword (2d6, 7)
+  it('pre-checks the weapon with the highest average damage, extra damage included', async () => {
+    const assassin = actor('Assassin', [weapon('Greatsword', '2d6'), weapon('Dagger', ['1d4', '3d6'])])
+    expect(await detect(assassin)).toEqual({ Greatsword: [1, false], Dagger: [1, true] })
+  })
+
   // the "only weapon" check counts the actor's own attack items, whatever other actors
   // the dialog has; a weapon with no damage dice can't be picked by the damage fallback
   it('checks an actor\'s only weapon after other actors\' weapons', async () => {

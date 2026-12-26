@@ -84,14 +84,3 @@ export function getAverageDamage(formulas) {
   }
   return Math.ceil(average)
 }
-
-/**
- * Maximum damage of a damage formula over a number of attacks
- * @param {string} formula - one damage formula
- * @param {number} numAttacks - number of attacks; less than 1 counts as 1
- * @returns {Promise<number>} the maximum damage
- */
-export async function getMaxDamage(formula, numAttacks) {
-  const roll = new Roll(formula).alter(numAttacks > 1 ? numAttacks : 1, 0, { multiplyNumeric: true })
-  return (await roll.evaluate({ maximize: true })).total
-}
