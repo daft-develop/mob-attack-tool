@@ -15,6 +15,12 @@ export async function flattenMultiExtraDesc(actor) {
   return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
 }
 
+// number words the parser reads, punctuation it strips from words, and words that
+// offer a choice of attacks
+const dictStrNum = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const interpunction = [',', '.', ':']
+const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
+
 /**
  * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
  * @param {string} weaponName - the weapon's name
@@ -29,8 +35,7 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
   let weaponData = actorData.items.getName(weaponName)
 
   // Otherwise, find out details about multiattack
-  let dictStrNum = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
-  if (actorData.items.contents.filter(i => i.name.startsWith('Multiattack')).length > 0) {
+  if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
     // Check for eldritch blast
     if (weaponData.type === 'spell') {
       if (weaponName === 'Eldritch Blast') {
@@ -96,12 +101,14 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
 
     let weaponDetected = false
     let twiceAtEnd = false
+    // the weapon's name, and its plural, split into words
+    const weaponWords = weaponName.toLowerCase().split(' ')
+    const pluralWords = `${weaponName.toLowerCase()}s`.split(' ')
 
     // Step backwards through multiattack description
     for (let word of remainingWords) {
       // homogenize words to simplify detection
       word = word.toLowerCase()
-      let interpunction = [',', '.', ':']
       for (let ip of interpunction) {
         if (word.endsWith(ip)) word = word.slice(0, word.indexOf(ip))
       }
@@ -112,12 +119,11 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
       }
 
       // detect weapon
-      if (weaponName.toLowerCase().split(' ').includes(word) || `${weaponName.toLowerCase()}s`.split(' ').includes(word)) {
+      if (weaponWords.includes(word) || pluralWords.includes(word)) {
         weaponDetected = true
       }
 
       // detect possibility of choosing what kind of multiattack to use
-      const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
       if (weaponDetected) {
         if (optionKeywordsSingle.includes(word)) {
           attackType = `choose`
