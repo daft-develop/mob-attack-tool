@@ -70,6 +70,14 @@ describe('prepareMobAttack reads the form by weapon key', () => {
     expect(data.weaponLocators.map(l => l.weaponID)).toEqual(['goblin-scimitar', 'goblin~2-scimitar'])
   })
 
+  it('adds the token to a token actor\'s locators', async () => {
+    const scimitar = item('scimitar', 'Scimitar', 'goblin')
+    Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-b' } })
+    const html = form({ usescimitar: { checked: true }, numAttacksscimitar: { value: '1' } })
+    const data = await prepareMobAttack(html, [], { scimitar }, { scimitar: 1 }, [], 12, 1, {})
+    expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', tokenId: 'token-b' }])
+  })
+
   it('counts a target\'s attacks by weapon key, and gives each checked entry one locator', async () => {
     const weapons = { longsword: item('longsword', 'Longsword', 'knight', true) }
     const html = form({ 'uselongsword': { checked: true }, 'uselongsword-(Versatile)': { checked: true } })
