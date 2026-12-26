@@ -33,14 +33,21 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     return descriptions.get(actor)
   }
 
-  // one monster per actor id and set of attack items (see getMonsterKeys): its first
-  // actor stands for all of them, since they have the same attack items
+  // one monster per actor id, and per set of attack items unless the setting is off
+  // (see getMonsterKeys); its first actor gives its name, image and description
   const monsterKeys = getMonsterKeys(actorList)
   const groups = new Map()
   actorList.forEach((actor, i) => {
-    const group = groups.get(monsterKeys[i]) ?? { actor, amount: 0, tokenIds: new Set() }
+    const group = groups.get(monsterKeys[i]) ?? { actor, amount: 0, tokenIds: new Set(), items: new Map() }
     group.amount += 1
     if (actor.isToken) group.tokenIds.add(actor.token.id)
+    // the group's attack items: each item id's first item, and how many of its
+    // actors have it. Every actor has them all when groups split by attack items
+    for (const item of actor.items.contents.filter(isMobAttackItem)) {
+      const entry = group.items.get(item.id) ?? { item, count: 0 }
+      entry.count += 1
+      group.items.set(item.id, entry)
+    }
     groups.set(monsterKeys[i], group)
   })
 
@@ -48,13 +55,13 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   // items, or actors made from the same compendium entry, is keyed by monster and
   // item id; any other weapon by its item id, as before
   const monstersPerItem = {}
-  for (const { actor } of groups.values()) {
-    for (const item of actor.items.contents.filter(isMobAttackItem)) {
-      monstersPerItem[item.id] = (monstersPerItem[item.id] ?? 0) + 1
+  for (const { items } of groups.values()) {
+    for (const itemId of items.keys()) {
+      monstersPerItem[itemId] = (monstersPerItem[itemId] ?? 0) + 1
     }
   }
 
-  for (const [monsterKey, { actor, amount, tokenIds }] of groups) {
+  for (const [monsterKey, { actor, amount, tokenIds, items }] of groups) {
     const monster = monsters[monsterKey] = {
       id: monsterKey,
       amount,
@@ -80,10 +87,10 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
 
     // the monster's weapons by weapon key
     const actorWeapons = {}
-    for (const item of actor.items.contents.filter(isMobAttackItem)) {
+    for (const { item, count } of items.values()) {
       const weaponKey = monstersPerItem[item.id] > 1 ? `${monsterKey}-${item.id}` : item.id
       weapons[weaponKey] = item
-      availableAttacks[weaponKey] = amount
+      availableAttacks[weaponKey] = count
       actorWeapons[weaponKey] = item
     }
     // each weapon's normal damage, from getDamageFormulaAndType
@@ -239,9 +246,9 @@ export async function prepareMobAttack(selectedTokenIds, weapons, availableAttac
 
 /**
  * Expand a saved mob into its list of actors, one entry per monster
- * A monster's saved tokens give its actor, with their token-local items: the
- * first one still on the scene with the monster's actor. Otherwise the world
- * actor is used. Monsters saved
+ * A monster's saved tokens still on the scene with the monster's actor give
+ * its actors, with their token-local items, one per token and then the first
+ * again for the rest of its amount. Otherwise the world actor is used. Monsters saved
  * before tokens were recorded are keyed by actor id. Actors that no longer
  * exist are skipped, so a saved mob containing a deleted actor doesn't break
  * prepareMonsters
@@ -254,11 +261,13 @@ export function getMobActors(mobData, getActor = id => game.actors.get(id), getT
   const actors = []
   for (const monster of mobData?.monsters ?? []) {
     const actorId = monster.actorId ?? monster.id
-    const tokenActor = (monster.tokenIds ?? []).map(getTokenActor).find(candidate => candidate?.id === actorId)
-    const actor = tokenActor ?? getActor(actorId)
+    const tokenActors = (monster.tokenIds ?? []).map(getTokenActor).filter(candidate => candidate?.id === actorId)
+    const actor = tokenActors[0] ?? getActor(actorId)
     if (!actor) continue
+    // each saved token's actor in turn, so a monster grouped by actor id alone keeps
+    // every token's items; the rest of its amount repeats the first
     for (let i = 0; i < monster.amount; i++) {
-      actors.push(actor)
+      actors.push(tokenActors[i] ?? actor)
     }
   }
   return actors

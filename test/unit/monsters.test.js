@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { findMonsterActor, findWeaponMonster } from '../../scripts/core/monsters.js'
 
 describe('findWeaponMonster', () => {
@@ -24,6 +24,9 @@ describe('findWeaponMonster', () => {
 })
 
 describe('findMonsterActor', () => {
+  beforeEach(() => {
+    globalThis.game.settings = { get: (scope, key) => ({ splitMobsByWeapons: true })[key] }
+  })
   // actors without attack items: grouped by id alone
   const noItems = { contents: [] }
   const worldActors = new Map([['goblin', { id: 'goblin', world: true }]])
