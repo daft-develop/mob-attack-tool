@@ -114,19 +114,22 @@ describe('stepMobName', () => {
 })
 
 describe('findMonsterActor', () => {
+  // actors without attack items: grouped by id alone
+  const noItems = { contents: [] }
   const worldActors = new Map([['goblin', { id: 'goblin', world: true }]])
+  const mobOgre = { id: 'ogre', items: noItems }
 
   it('prefers the actor already in the mob, e.g. an unlinked token actor', () => {
-    const tokenGoblin = { id: 'goblin', world: false }
-    expect(findMonsterActor([ogre, tokenGoblin], 'goblin', worldActors)).toBe(tokenGoblin)
+    const tokenGoblin = { id: 'goblin', world: false, items: noItems }
+    expect(findMonsterActor([mobOgre, tokenGoblin], 'goblin', worldActors)).toBe(tokenGoblin)
   })
 
   it('falls back to the world actor', () => {
-    expect(findMonsterActor([ogre], 'goblin', worldActors)).toEqual({ id: 'goblin', world: true })
+    expect(findMonsterActor([mobOgre], 'goblin', worldActors)).toEqual({ id: 'goblin', world: true })
   })
 
   it('is undefined when the actor no longer exists', () => {
-    expect(findMonsterActor([ogre], 'troll', worldActors)).toBeUndefined()
+    expect(findMonsterActor([mobOgre], 'troll', worldActors)).toBeUndefined()
   })
 })
 

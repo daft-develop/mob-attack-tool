@@ -3,7 +3,7 @@ import { checkTarget, getSelectedTokenIds, getSelectedTokens, getTargetData, sel
 import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js'
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
-import { escapeHTML, findMonsterActor, findWeaponEntries, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
+import { escapeHTML, findMonsterActor, findMonsterActors, findWeaponEntries, getMobActors, getUserMobNames, isSameMonster, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
 
@@ -483,24 +483,19 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     let _updatedNumMonster = _numMonster - 1
     let _monsterId = target.parentElement.previousElementSibling.getAttribute('name')
-    if (Object.keys(this.mat.monsters).includes(_monsterId)) {
+    const _monsterActors = findMonsterActors(this.mat.actorList, _monsterId)
+    if (Object.keys(this.mat.monsters).includes(_monsterId) && _monsterActors.length > 0) {
       // deselect one monster token
-      let _monsterTokens = getSelectedTokens().filter(t => t.actor.id === _monsterId)
+      let _monsterTokens = getSelectedTokens().filter(t => isSameMonster(t.actor, _monsterActors[0]))
       if (_monsterTokens.length > _updatedNumMonster) {
         this.currentlySelectingTokens = true
         _monsterTokens[0]?.release()
         this.currentlySelectingTokens = false
       }
 
-      // remove monster from mob list
-      let _removalIndex = 0
-      for (let i = 0; i < this.mat.actorList.length; i++) {
-        if (this.mat.actorList[i].id === _monsterId) {
-          _removalIndex = i
-          break
-        }
-      }
-      this.mat.actorList.splice(_removalIndex, 1)
+      // remove the monster's last actor from the mob list, so the monsters
+      // before it keep their keys
+      this.mat.actorList.splice(this.mat.actorList.lastIndexOf(_monsterActors.at(-1)), 1)
 
       let [monsters, weapons, availableAttacks] = await prepareMonsters(this.mat.actorList, true, this.mat.monsters)
       this.mat.monsters = monsters
@@ -546,8 +541,9 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async _displayMonster(event, target) {
+    // data-item-id is the monster key, see prepareMonsters
     const monster = this.mat.monsterArray.find(m => m.id === target.dataset?.itemId)
-    game.actors.get(monster?.id)?.sheet.render(true)
+    game.actors.get(monster?.actorId)?.sheet.render(true)
   }
 
   static async _toggleCollapse() {
@@ -719,11 +715,11 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
         if (Number.isNaN(_updatedNumMonster) || _updatedNumMonster == null || _updatedNumMonster == undefined) {
           return
         }
-        if (Object.keys(this.mat.monsters).includes(_monsterId)) {
+        let _monsterActors = findMonsterActors(this.mat.actorList, _monsterId)
+        if (Object.keys(this.mat.monsters).includes(_monsterId) && _monsterActors.length > 0) {
           // check if this is add, remove, or no change
           // for both canvas tokens and (the potentially larger) actor list
-          let _monsterTokens = getSelectedTokens().filter(t => t.actor.id === _monsterId)
-          let _monsterActors = this.mat.actorList.filter(t => t.id == _monsterId)
+          let _monsterTokens = getSelectedTokens().filter(t => isSameMonster(t.actor, _monsterActors[0]))
           let _deltaTokens = _updatedNumMonster - _monsterTokens.length
           let _deltaActors = _updatedNumMonster - _monsterActors.length
 
@@ -747,15 +743,9 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
                 _removalTokenCount--
                 this.currentlySelectingTokens = false
               }
-              // remove monster(s) from mob list
-              let _removalIndex = 0
-              for (let ri = 0; ri < this.mat.actorList.length; ri++) {
-                if (this.mat.actorList[ri].id === _monsterId) {
-                  _removalIndex = ri
-                  break
-                }
-              }
-              this.mat.actorList.splice(_removalIndex, 1)
+              // remove the monster's last actor from the mob list, so the
+              // monsters before it keep their keys
+              this.mat.actorList.splice(this.mat.actorList.lastIndexOf(_monsterActors.pop()), 1)
               _removalActorCount--
             }
           }

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster, prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 
 // Baseline for the multiattack detection in prepareMonsters (its loop over the
 // actor's weapons, getMultiattackFromActor and the damage helpers they call),
@@ -589,5 +589,34 @@ describe('prepareMonsters around multiattack detection', () => {
     const hunter = actor('Hunter', [weapon('Net', '1d4', { range })])
     const [monsters] = await prepareMonsters([hunter])
     expect(monsters.hunter.weapons.net.weaponRange).toBe(text)
+  })
+})
+
+describe('monster groups', () => {
+  const goblinA = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+  const goblinB = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
+
+  it('keys actors by id, then by attack items in order of first appearance', () => {
+    const [a, b, c, ogre] = [goblinA(), goblinB(), goblinA(), actor('Ogre', [weapon('Club', '2d8')])]
+    expect(getMonsterKeys([b, ogre, a, c, b])).toEqual(['goblin', 'ogre', 'goblin~2', 'goblin~2', 'goblin'])
+  })
+
+  it('ignores item order and items that are not attacks', () => {
+    const a = actor('Goblin', [weapon('Handaxe', '1d6'), feature('Nimble Escape', ''), weapon('Scimitar', '1d6 + 2')])
+    expect(getMonsterKeys([goblinB(), a])).toEqual(['goblin', 'goblin'])
+  })
+
+  it('finds a group\'s actors, and the actor to add to it', () => {
+    const [a, b, c] = [goblinA(), goblinB(), goblinA()]
+    expect(findMonsterActors([a, b, c], 'goblin~2')).toEqual([b])
+    expect(findMonsterActors([a, b, c], 'goblin')).toEqual([a, c])
+    expect(findMonsterActor([a, b, c], 'goblin~2', new Map())).toBe(b)
+    expect(findMonsterActor([a], 'goblin~2', new Map())).toBeUndefined()
+  })
+
+  it('tells whether two actors are the same monster', () => {
+    expect(isSameMonster(goblinA(), goblinA())).toBe(true)
+    expect(isSameMonster(goblinA(), goblinB())).toBe(false)
+    expect(isSameMonster(goblinA(), actor('Hobgoblin', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
   })
 })

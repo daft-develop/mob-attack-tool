@@ -361,12 +361,35 @@ export function stepMobName(mobNames, currentName, fallbackIndex, direction) {
 
 /**
  * The actor to add when the dialog raises a monster's count: one already in
- * the mob (a token's actor, with that token's items), else the world actor
+ * the monster's group (a token's actor, with that token's items), else the
+ * world actor
  * @param {Actor5e[]} actorList - the mob's actors
- * @param {string} actorId - the monster's actor id
+ * @param {string} monsterKey - the monster's key, see getMonsterKeys
  * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
  * @returns {Actor5e|undefined} the actor, or undefined if it no longer exists
  */
-export function findMonsterActor(actorList, actorId, worldActors = game.actors) {
-  return actorList.find(actor => actor?.id === actorId) ?? worldActors.get(actorId)
+export function findMonsterActor(actorList, monsterKey, worldActors = game.actors) {
+  return findMonsterActors(actorList, monsterKey)[0] ?? worldActors.get(monsterKey)
+}
+
+/**
+ * The mob's actors that make up one monster, in actorList order
+ * @param {Actor5e[]} actorList - the mob's actors
+ * @param {string} monsterKey - the monster's key, see getMonsterKeys
+ * @returns {Actor5e[]} the monster's actors
+ */
+export function findMonsterActors(actorList, monsterKey) {
+  const monsterKeys = getMonsterKeys(actorList)
+  return actorList.filter((actor, i) => monsterKeys[i] === monsterKey)
+}
+
+/**
+ * Whether two actors belong to the same monster: the same actor id and the same
+ * attack items, e.g. a saved mob's world actor and an unchanged unlinked token
+ * @param {Actor5e} actor - an actor
+ * @param {Actor5e} other - another actor
+ * @returns {boolean} true when the dialog groups them as one monster
+ */
+export function isSameMonster(actor, other) {
+  return actor.id === other.id && getAttackSignature(actor) === getAttackSignature(other)
 }
