@@ -145,7 +145,11 @@ test.describe.serial('exported macros', () => {
       await app._loadMob(app, 'Big mob')
     })
     await expect(dialog.locator('input[name="mobName"]')).toHaveValue('Big mob')
-    await useOnlyWeapons(dialog, [await weaponId(gm, 'Skeleton', 'Longsword')])
+    // the saved mob keeps the earlier test's renamed longsword on the first token, so
+    // its tokens are two monsters, and the longsword both have is keyed by monster
+    const skeletonId = await gm.evaluate(() => game.actors.getName('Skeleton').id)
+    const longswordId = await weaponId(gm, 'Skeleton', 'Longsword')
+    await useOnlyWeapons(dialog, [`${skeletonId}-${longswordId}`, `${skeletonId}~2-${longswordId}`])
     await exportMacro(gm, name)
 
     const command = await gm.evaluate(name => game.macros.getName(name).command, name)

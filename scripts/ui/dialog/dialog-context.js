@@ -281,16 +281,23 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
 
 /**
  * Expand a saved mob into its list of actors, one entry per monster
- * Actors that no longer exist are skipped, so a saved mob containing a
- * deleted actor doesn't break prepareMonsters
+ * A monster's saved tokens give its actor, with their token-local items: the
+ * first one still on the scene with the monster's actor. Otherwise the world
+ * actor is used. Monsters saved
+ * before tokens were recorded are keyed by actor id. Actors that no longer
+ * exist are skipped, so a saved mob containing a deleted actor doesn't break
+ * prepareMonsters
  * @param {object} mobData - a saved mob from the hiddenMobList setting
  * @param {function(string): (Actor5e|undefined)} [getActor] - actor lookup by id
+ * @param {function(string): (Actor5e|undefined)} [getTokenActor] - actor lookup by token id
  * @returns {Actor5e[]} the mob's actors
  */
-export function getMobActors(mobData, getActor = id => game.actors.get(id)) {
+export function getMobActors(mobData, getActor = id => game.actors.get(id), getTokenActor = id => canvas.tokens?.get(id)?.actor) {
   const actors = []
   for (const monster of mobData?.monsters ?? []) {
-    const actor = getActor(monster.id)
+    const actorId = monster.actorId ?? monster.id
+    const tokenActor = (monster.tokenIds ?? []).map(getTokenActor).find(candidate => candidate?.id === actorId)
+    const actor = tokenActor ?? getActor(actorId)
     if (!actor) continue
     for (let i = 0; i < monster.amount; i++) {
       actors.push(actor)

@@ -22,6 +22,21 @@ describe('getMobActors', () => {
     expect(getMobActors({ monsters: [] }, getActor)).toEqual([])
   })
 
+  it('uses the actor of a monster\'s first saved token still on the scene', () => {
+    const tokenGoblin = { id: 'goblin', token: true }
+    const tokenActors = { t1: tokenGoblin, t2: ogre }
+    const mob = { monsters: [
+      // the first token is gone, the second is on the scene
+      { id: 'goblin~2', actorId: 'goblin', tokenIds: ['gone', 't1'], amount: 2 },
+      { id: 'goblin', actorId: 'goblin', tokenIds: ['gone'], amount: 1 },
+      // a token whose actor is now another one
+      { id: 'goblin', actorId: 'goblin', tokenIds: ['t2'], amount: 1 },
+      // world actors have no tokens
+      { id: 'goblin', actorId: 'goblin', tokenIds: [], amount: 1 },
+    ] }
+    expect(getMobActors(mob, getActor, id => tokenActors[id])).toEqual([tokenGoblin, tokenGoblin, goblin, goblin, goblin])
+  })
+
   it('looks actors up in game.actors by default', () => {
     globalThis.game.actors = { get: id => actors[id] }
     expect(getMobActors({ monsters: [{ id: 'ogre', amount: 1 }] })).toEqual([ogre])
