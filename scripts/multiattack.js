@@ -1,4 +1,4 @@
-import { isMobAttackItem } from './core/attack.js'
+import { getActivityFromItem, isMobAttackItem } from './core/attack.js'
 import { getMaxDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
 
@@ -85,14 +85,16 @@ export function getMultiattackFromActor(weaponData, desc) {
     let remainingWords = desc.slice(attackIndex + attackType.length + 8).split(' ').reverse()
 
     if (remainingWords.length < 3) {
+      // the attack activity's actionType: mwak, rwak, msak or rsak
+      const actionType = getActivityFromItem(weaponData)?.actionType
       if (attackType === `melee`) {
-        if (![`mwak`, `msak`].includes(weaponData.system.actionType)) {
+        if (![`mwak`, `msak`].includes(actionType)) {
           attackType = `choose`
           numAttacksWeapon = 1
         }
       }
       else if (attackType === `ranged`) {
-        if (![`rwak`, `rsak`].includes(weaponData.system.actionType)) {
+        if (![`rwak`, `rsak`].includes(actionType)) {
           attackType = `choose`
           numAttacksWeapon = 1
         }
@@ -150,7 +152,8 @@ export function getMultiattackFromActor(weaponData, desc) {
       else if (attackType === `ranged`) {
         typeArray = [`simpleR`, `martialR`]
       }
-      numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.weaponType)).length
+      // weapon types such as simpleM; dnd5e 4 moved them from system.weaponType
+      numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.type?.value)).length
     }
 
     // either return the specific or total number of multiattacks

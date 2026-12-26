@@ -10,15 +10,16 @@ import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 // dummies named after the monster's attack items, with their SRD damage: dice plus
 // the ability modifier as a flat bonus, and any extra damage as a second part.
 //
-// Like dnd5e 4+ items, the dummies have no system.weaponType or system.actionType
-// (dnd5e moved those to system.type.value and the attack activity), so the parser's
-// checks of those fields see undefined, except in the tests that add them. Both only
-// matter for "melee attacks" / "ranged attacks" descriptions:
+// Like dnd5e 4.3+ items, each dummy has a weapon type in system.type.value and an
+// attack activity whose actionType (mwak, rwak, msak or rsak) comes from its attack
+// type, as dnd5e derives it. By default a dummy is a natural melee weapon attack, like
+// most SRD monster attacks. Both fields only matter for "melee attacks" / "ranged
+// attacks" descriptions, so those rows give their weapons the types dnd5e's monsters
+// compendium has:
 // - actionType is read only for the short form with no weapon named after it ("makes
-//   two melee attacks."); undefined turns every weapon into a 1-attack choice.
-// - weaponType is read whenever the description stays melee or ranged, named weapon or
-//   not, to count matching weapons for the "one each" rule; undefined counts 0, so that
-//   rule never fires.
+//   two melee attacks."): weapons of the other kind become 1-attack choices.
+// - the weapon type is read whenever the description stays melee or ranged, to count
+//   simple and martial weapons of that kind for the "one each" rule.
 //
 // Expectations are the current output. Where that differs from what the SRD text
 // means, `srdReading` records the plain reading; it isn't asserted. Where the text
@@ -108,13 +109,17 @@ function damageField(number, denomination) {
  * @param {number} [options.versatile] - versatile damage die, e.g. 10 for 1d10
  * @param {number} [options.magicalBonus] - magical bonus added to the first damage part
  * @param {object} [options.range] - attack range, 5 ft. by default
- * @param {object} [options.legacy] - pre-dnd5e 4 fields, e.g. { actionType: 'mwak', weaponType: 'simpleM' }
+ * @param {string} [options.weaponType] - system.type.value, e.g. 'simpleM'; 'natural' by default
+ * @param {string} [options.attackType] - 'melee' (default) or 'ranged'
+ * @param {string} [options.classification] - 'weapon', or 'spell' (the default for spells)
  * @returns {object} item mock
  */
-function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = { value: 5, units: 'ft' }, legacy } = {}) {
+function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = { value: 5, units: 'ft' }, weaponType = 'natural', attackType = 'melee', classification = type === 'spell' ? 'spell' : 'weapon' } = {}) {
   const parts = [dice ?? []].flat()
   const activity = {
     type: 'attack',
+    // as dnd5e's AttackActivityData#actionType
+    actionType: `${attackType === 'ranged' ? 'r' : 'm'}${classification === 'spell' ? 'sak' : 'wak'}`,
     ability: 'none',
     damage: { parts: parts.map(formula => ({ formula, types: new Set(['slashing']), base: false })) },
     range,
@@ -133,7 +138,7 @@ function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = 
       level: 0,
       magicAvailable: magicalBonus > 0,
       magicalBonus,
-      ...legacy,
+      type: { value: weaponType },
     },
   }
 }
@@ -183,11 +188,11 @@ function actor(name, items, { type = 'npc', level = 1 } = {}) {
  * An NPC with a Multiattack feature and dummy weapons
  * @param {string} name - monster name
  * @param {string} desc - flattened Multiattack description
- * @param {Array<[string, string|string[]|null]>} weapons - [name, damage] per weapon, as for weapon()
+ * @param {Array<[string, string|string[]|null, object?]>} weapons - [name, damage, options] per weapon, as for weapon()
  * @returns {object} actor mock
  */
 function monster(name, desc, weapons) {
-  return actor(name, [feature('Multiattack', desc), ...weapons.map(([weaponName, dice]) => weapon(weaponName, dice))])
+  return actor(name, [feature('Multiattack', desc), ...weapons.map(([weaponName, dice, options]) => weapon(weaponName, dice, options))])
 }
 
 /**
@@ -246,20 +251,19 @@ const srdMultiattacks = [
     expected: { Claw: [2, true], Sting: [1, true] },
   },
   {
-    // short 'melee attacks.': system.actionType is undefined, so every weapon becomes
-    // a 1-attack choice and the highest-damage weapon is pre-checked
+    // short 'melee attacks.': the ranged crossbow becomes a 1-attack choice, and the
+    // mace, the only simple or martial melee weapon, gets both attacks
     monster: 'Thug',
     desc: 'The thug makes two melee attacks.',
-    weapons: [['Heavy Crossbow', '1d10'], ['Mace', '1d6 + 2']],
-    expected: { 'Heavy Crossbow': [1, true], 'Mace': [1, false] },
-    srdReading: { 'Heavy Crossbow': [1, false], 'Mace': [2, true] },
+    weapons: [['Heavy Crossbow', '1d10', { weaponType: 'martialR', attackType: 'ranged' }], ['Mace', '1d6 + 2', { weaponType: 'simpleM' }]],
+    expected: { 'Heavy Crossbow': [1, false], 'Mace': [2, true] },
   },
   {
     // 'melee attacks' and 'ranged attacks': a choice, so nothing is pre-checked
     // except the highest-damage weapon
     monster: 'Bandit Captain',
     desc: 'The captain makes three melee attacks: two with its scimitar and one with its dagger. Or the captain makes two ranged attacks with its daggers.',
-    weapons: [['Scimitar', '1d6 + 3'], ['Dagger', '1d4 + 3']],
+    weapons: [['Scimitar', '1d6 + 3', { weaponType: 'martialM' }], ['Dagger', '1d4 + 3', { weaponType: 'simpleM' }]],
     expected: { Scimitar: [2, true], Dagger: [2, false] },
     // the backwards scan finds 'two ranged attacks with its daggers' first
     srdReading: { Scimitar: [2, true], Dagger: [1, true] },
@@ -268,7 +272,7 @@ const srdMultiattacks = [
     // long 'melee attacks: ...' stays melee
     monster: 'Horned Devil',
     desc: 'The devil makes three melee attacks: two with its fork and one with its tail. It can use Hurl Flame in place of any melee attack.',
-    weapons: [['Fork', '2d8 + 6'], ['Tail', '1d8 + 6'], ['Hurl Flame', '4d6']],
+    weapons: [['Fork', '2d8 + 6', { weaponType: 'simpleM' }], ['Tail', '1d8 + 6'], ['Hurl Flame', '4d6', { attackType: 'ranged', classification: 'spell' }]],
     expected: { 'Fork': [2, true], 'Tail': [1, true], 'Hurl Flame': [1, true] },
     // two forks (2d8 + 6) and Hurl Flame (4d6) in place of the tail (1d8 + 6) do the most
     srdReading: { 'Fork': [2, true], 'Tail': [1, false], 'Hurl Flame': [1, true] },
@@ -320,33 +324,21 @@ describe('prepareMonsters multiattack detection, SRD 5.1 monsters', () => {
 })
 
 describe('prepareMonsters multiattack detection, corner cases', () => {
-  it('short ranged attacks: every weapon becomes a 1-attack choice', async () => {
-    const archer = monster('Archer', 'The archer makes two ranged attacks.', [['Shortsword', '1d6'], ['Longbow', '1d8']])
-    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [1, true] })
+  it('short ranged attacks: melee weapons become 1-attack choices', async () => {
+    const archer = monster('Archer', 'The archer makes two ranged attacks.', [['Shortsword', '1d6', { weaponType: 'martialM' }], ['Longbow', '1d8', { weaponType: 'martialR', attackType: 'ranged' }]])
+    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [2, true] })
   })
 
-  // every weapon gets the count, and without the legacy weaponType the ranged weapon count is 0
+  // every weapon gets the count, also the melee shortsword
   it('ranged attacks with a named weapon stay ranged', async () => {
-    const archer = monster('Archer', 'The archer makes two ranged attacks with its longbow.', [['Shortsword', '1d6'], ['Longbow', '1d8']])
+    const archer = monster('Archer', 'The archer makes two ranged attacks with its longbow.', [['Shortsword', '1d6', { weaponType: 'martialM' }], ['Longbow', '1d8', { weaponType: 'martialR', attackType: 'ranged' }]])
     expect(await detect(archer)).toEqual({ Shortsword: [2, true], Longbow: [2, true] })
   })
 
-  it('short melee attacks keep melee weapons with the legacy actionType and weaponType', async () => {
-    const thug = actor('Thug', [
-      feature('Multiattack', 'The thug makes two melee attacks.'),
-      weapon('Heavy Crossbow', '1d10', { legacy: { actionType: 'rwak', weaponType: 'martialR' } }),
-      weapon('Mace', '1d6', { legacy: { actionType: 'mwak', weaponType: 'simpleM' } }),
-    ])
-    expect(await detect(thug)).toEqual({ 'Heavy Crossbow': [1, false], 'Mace': [2, true] })
-  })
-
-  it('short ranged attacks keep ranged weapons with the legacy actionType and weaponType', async () => {
-    const archer = actor('Archer', [
-      feature('Multiattack', 'The archer makes two ranged attacks.'),
-      weapon('Shortsword', '1d6', { legacy: { actionType: 'mwak', weaponType: 'martialM' } }),
-      weapon('Longbow', '1d8', { legacy: { actionType: 'rwak', weaponType: 'martialR' } }),
-    ])
-    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [2, true] })
+  // as many simple or martial melee weapons as attacks: one attack with each
+  it('short melee attacks give one each with as many melee weapons as attacks', async () => {
+    const duelist = monster('Duelist', 'The duelist makes two melee attacks.', [['Mace', '1d6', { weaponType: 'simpleM' }], ['Shortsword', '1d6', { weaponType: 'martialM' }]])
+    expect(await detect(duelist)).toEqual({ Mace: [1, true], Shortsword: [1, true] })
   })
 
   it('collapses to 1 when the weapon count, its attacks and the total all match', async () => {

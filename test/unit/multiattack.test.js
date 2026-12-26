@@ -16,7 +16,15 @@ function makeActor(items) {
   }
 }
 
-const greatclub = { name: 'Greatclub', type: 'weapon', system: { weaponType: 'simpleM', actionType: 'mwak' } }
+// a dnd5e 4.3+ simple melee weapon: system.type.value and an attack activity's actionType
+const greatclub = {
+  name: 'Greatclub',
+  type: 'weapon',
+  system: {
+    type: { value: 'simpleM' },
+    activities: { getByType: type => (type === 'attack' ? [{ actionType: 'mwak', damage: { parts: [{ formula: '1d8' }] } }] : []) },
+  },
+}
 const multiattack = html => ({ name: 'Multiattack', type: 'feat', system: { description: { value: html } } })
 
 beforeEach(() => {
