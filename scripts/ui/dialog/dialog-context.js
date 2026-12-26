@@ -11,12 +11,15 @@ import { getMultiattackFromActor, flattenMultiExtraDesc } from '../../multiattac
  * @param {Array<Item5e>} actorList - List of actor objects
  * @param {boolean} keepCheckboxes - Whether to preserve existing checkbox states
  * @param {object} oldMonsters - Previous monster data for checkbox preservation
- * @param {object} weapons - Existing weapons map
- * @param {object} availableAttacks - Existing attack counts
  * @returns {Promise<[object, object, object]>} Tuple of [monsters, weapons, availableAttacks]
  */
-export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}, weapons = {}, availableAttacks = {}) {
+export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}) {
+  const autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
+  const showMultiattackDescription = game.settings.get(moduleName, 'showMultiattackDescription')
   let monsters = {}
+  // every attack item in the dialog by item id, and how many of the actors have it
+  const weapons = {}
+  const availableAttacks = {}
 
   // safety block to set actorList to an empty iterable
   // if it wasn't passed in correctly
@@ -54,7 +57,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
       }
       monsters[actor.id] = { ...monsterData }
       monsters[actor.id].optionVisible = true
-      if (game.settings.get(moduleName, 'showMultiattackDescription')) {
+      if (showMultiattackDescription) {
         // '' when the actor doesn't have multi or extra attack; the template hides it when empty
         monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
       }
@@ -80,7 +83,6 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     let averageDamageRoll
     let averageDamage = {}
     let options = {}
-    let autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
     for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
       if (autoDetect === 2) {
         [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
@@ -122,7 +124,6 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           ((i > 0) ? weaponDamageText += `<br>${damageData[0][i]} ${damageData[1][i].capitalize()}` : weaponDamageText += `${damageData[0][i]} ${damageData[1][i].capitalize()}`)
         }
         numAttacksTotal = 1, preChecked = false
-        autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
         if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
         if (autoDetect === 1 || isVersatile) preChecked = false
         let weaponRangeText
