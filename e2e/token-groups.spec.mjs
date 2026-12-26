@@ -75,6 +75,30 @@ test.describe.serial('token groups', () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
+  test('a group\'s sheet link opens its token\'s actor', async ({ gm }) => {
+    await selectTokens(gm, tokens)
+    const dialog = await openMobDialog(gm)
+    // record which actor's sheet the link renders, instead of rendering it: a real
+    // dnd5e 6 sheet logs a ResizeObserver warning, which fails the test as a browser error
+    const tokenActorUuid = await gm.evaluate((ids) => {
+      globalThis.matRenderedSheets = []
+      for (const actor of [...ids.map(id => canvas.tokens.get(id).actor), game.actors.getName('Skeleton')]) {
+        Object.defineProperty(actor, 'sheet', { configurable: true, value: { render: () => globalThis.matRenderedSheets.push(actor.uuid) } })
+      }
+      return canvas.tokens.get(ids[2]).actor.uuid
+    }, tokens)
+    try {
+      await dialog.locator(`img[data-action="displayMonster"][data-item-id="${skeleton}~2"]`).click()
+      await gm.waitForFunction(() => globalThis.matRenderedSheets.length > 0)
+      expect(await gm.evaluate(() => globalThis.matRenderedSheets)).toEqual([tokenActorUuid])
+    }
+    finally {
+      await gm.evaluate((ids) => {
+        for (const actor of [...ids.map(id => canvas.tokens.get(id).actor), game.actors.getName('Skeleton')]) delete actor.sheet
+      }, tokens)
+    }
+  })
+
   test('each group\'s count changes on its own', async ({ gm }) => {
     await selectTokens(gm, tokens)
     const dialog = await openMobDialog(gm)

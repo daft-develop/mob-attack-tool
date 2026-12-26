@@ -541,9 +541,12 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async _displayMonster(event, target) {
-    // data-item-id is the monster key, see prepareMonsters
-    const monster = this.mat.monsterArray.find(m => m.id === target.dataset?.itemId)
-    game.actors.get(monster?.actorId)?.sheet.render(true)
+    // data-item-id is the monster key, see prepareMonsters. Open the group's own
+    // actor: for unlinked tokens, a token's actor with the items the dialog lists
+    const monster = this.mat.monsters[target.dataset?.itemId]
+    if (!monster) return
+    const actor = findMonsterActor(this.mat.actorList, monster.id) ?? game.actors.get(monster.actorId)
+    actor?.sheet.render(true)
   }
 
   static async _toggleCollapse() {
