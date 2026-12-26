@@ -2,9 +2,9 @@
 // "Context" as in ApplicationV2's _prepareContext.
 import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, isMobAttackItem } from '../../core/attack.js'
-import { getAverageDamage, getDamageFormulaAndType, getMaxDamage } from '../../core/damage.js'
+import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
-import { getMultiattackFromActor, flattenMultiExtraDesc } from '../../multiattack.js'
+import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 
 /**
  * Prepare monster data for the mob attack dialog
@@ -75,31 +75,17 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         }
       }
     }
-    let numAttacksTotal, preChecked
-    let numCheckedWeapons = 0
-    let highestDamageFormula = 0, maxDamage, maxDamageWeapon
     // each weapon's normal damage, from getDamageFormulaAndType
     const damage = {}
-    let averageDamage = {}
-    let options = {}
-    for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
-      if (autoDetect === 2) {
-        [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
-        if (preChecked) numCheckedWeapons++
-      }
+    const averageDamage = {}
+    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
       damage[weaponID] = getDamageFormulaAndType(weaponData, false)
-      maxDamage = await getMaxDamage(damage[weaponID][0][0], numAttacksTotal)
       averageDamage[weaponID] = getAverageDamage(damage[weaponID][0])
-      if (highestDamageFormula < maxDamage) {
-        highestDamageFormula = maxDamage
-        maxDamageWeapon = weaponData
-      }
     }
-
-    if (numCheckedWeapons === 0) {
-      options['checkMaxDamageWeapon'] = true
-      options['maxDamageWeapon'] = maxDamageWeapon
-    }
+    // only flatten the description when the parser reads it
+    const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
+    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
+    const detected = await detectMultiattacks(actorWeapons, weapons, desc, autoDetect, formulas)
 
     for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)
@@ -108,9 +94,9 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         let isVersatile = (j < 1) ? false : attackData.damage.versatile != ''
         const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponID]
         const weaponDamageText = damageData[0].map((formula, i) => `${formula} ${damageData[1][i].capitalize()}`).join('<br>')
-        numAttacksTotal = 1, preChecked = false
-        if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
-        if (autoDetect === 1 || isVersatile) preChecked = false
+        // the versatile entry shares the weapon's count and is never pre-checked
+        const numAttacksTotal = detected[weaponID][0]
+        const preChecked = detected[weaponID][1] && !isVersatile
         let weaponRangeText
         if (attackData.range.long > 0) {
           weaponRangeText = `${attackData.range.value}/${attackData.range.long} ${attackData.range.units}.`
