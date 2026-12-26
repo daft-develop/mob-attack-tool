@@ -21,48 +21,46 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   const weapons = {}
   const availableAttacks = {}
 
-  // safety block to set actorList to an empty iterable
-  // if it wasn't passed in correctly
-  if (actorList == null || actorList == undefined) {
-    actorList = []
+  actorList ??= []
+
+  // The Multiattack / Extra Attack description, flattened at most once per actor
+  // and shared by the dialog and the multiattack parser (enriching is async and
+  // may resolve @UUID links)
+  const descriptions = new Map()
+  const getMultiattackDesc = (actor) => {
+    if (!descriptions.has(actor)) descriptions.set(actor, flattenMultiExtraDesc(actor))
+    return descriptions.get(actor)
   }
 
-  for (let actor of actorList) {
-    if (monsters[actor.id]) {
-      monsters[actor.id].amount += 1
-    }
-    else {
-      monsters[actor.id] = { id: actor.id, amount: 1, optionVisible: false, img: actor.img, name: actor.name }
-    }
-  }
-
-  for (let actor of actorList) {
-    // The Multiattack / Extra Attack description, flattened at most once per actor
-    // and shared by the dialog and the multiattack parser (enriching is async and
-    // may resolve @UUID links)
-    let multiattackDesc
-    const getMultiattackDesc = async () => (multiattackDesc ??= await flattenMultiExtraDesc(actor))
-
-    // the first loop gave every actor an entry; fill it in on the actor's first pass
-    if (!monsters[actor.id].optionVisible) {
-      let monsterData = {
-        id: monsters[actor.id].id,
-        amount: monsters[actor.id].amount,
-        actorId: monsters[actor.id].id,
-        actorAmount: `${monsters[actor.id].amount}x`,
-        actorImg: monsters[actor.id].img,
-        actorNameImg: monsters[actor.id].name.replace(' ', '-'),
-        actorName: monsters[actor.id].name,
+  const firstActors = new Map()
+  for (const actor of actorList) {
+    if (!monsters[actor.id]) {
+      firstActors.set(actor.id, actor)
+      monsters[actor.id] = {
+        id: actor.id,
+        amount: 0,
+        actorId: actor.id,
+        actorImg: actor.img,
+        actorNameImg: actor.name.replace(' ', '-'),
+        actorName: actor.name,
         weapons: {},
-      }
-      monsters[actor.id] = { ...monsterData }
-      monsters[actor.id].optionVisible = true
-      if (showMultiattackDescription) {
-        // '' when the actor doesn't have multi or extra attack; the template hides it when empty
-        monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
+        optionVisible: true,
       }
     }
+    monsters[actor.id].amount += 1
+  }
+  for (const [actorId, actor] of firstActors) {
+    const monster = monsters[actorId]
+    monster.actorAmount = `${monster.amount}x`
+    if (showMultiattackDescription) {
+      // '' when the actor doesn't have multi or extra attack; the template hides it when empty
+      monster.multiattackDesc = await getMultiattackDesc(actor)
+    }
+  }
 
+  // weapons are collected per token, in token order: the parser's "only weapon" check
+  // counts the dialog's weapons so far
+  for (const actor of actorList) {
     let actorWeapons = {}
     let items = actor.items.contents
     for (let item of items) {
@@ -85,7 +83,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     let options = {}
     for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
       if (autoDetect === 2) {
-        [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
+        [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
         if (preChecked) numCheckedWeapons++
       }
       let damageData = getDamageFormulaAndType(weaponData, false)
@@ -124,7 +122,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           ((i > 0) ? weaponDamageText += `<br>${damageData[0][i]} ${damageData[1][i].capitalize()}` : weaponDamageText += `${damageData[0][i]} ${damageData[1][i].capitalize()}`)
         }
         numAttacksTotal = 1, preChecked = false
-        if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
+        if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
         if (autoDetect === 1 || isVersatile) preChecked = false
         let weaponRangeText
         if (attackData.range.long > 0) {
