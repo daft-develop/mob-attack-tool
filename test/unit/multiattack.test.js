@@ -47,7 +47,6 @@ describe('getMultiattackFromActor', () => {
     const club = { ...greatclub }
     const actor = makeActor([club, multiattack('<p>The ogre makes two&nbsp;attacks with its greatclub.</p>')])
     club.actor = actor
-    const weapons = { a: {}, b: {} }
-    expect(getMultiattackFromActor(club, weapons, await flattenMultiExtraDesc(actor))).toEqual([2, true])
+    expect(getMultiattackFromActor(club, await flattenMultiExtraDesc(actor))).toEqual([2, true])
   })
 })

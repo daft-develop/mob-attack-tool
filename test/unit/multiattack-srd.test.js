@@ -414,7 +414,7 @@ describe('prepareMonsters around multiattack detection', () => {
   // actor's id (checked on Foundry 13 and 14), even when their items differ. They're
   // grouped as one monster: the second token's extra weapon joins the first's entry,
   // and each token's pass pre-checks on its own. Here the first token's only weapon is
-  // checked as "the only weapon" (the dialog's weapons so far), and the second's
+  // checked as the actor's only weapon, and the second's
   // Handaxe by the highest-damage fallback over just its new weapons. Tokens with
   // different weapons should be separate monsters, each with one pre-check
   it('groups same-id actors with different weapons into one monster, pre-checking per actor', async () => {
@@ -426,6 +426,14 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(monsters.goblin.weapons.scimitar.useButtonValue).toBe('checked')
     expect(monsters.goblin.weapons.handaxe.useButtonValue).toBe('checked')
     expect(availableAttacks).toEqual({ scimitar: 2, handaxe: 1 })
+  })
+
+  // the "only weapon" check counts the actor's own attack items, whatever other actors
+  // the dialog has; a weapon with no damage dice can't be picked by the damage fallback
+  it('checks an actor\'s only weapon after other actors\' weapons', async () => {
+    const commoner = actor('Commoner', [weapon('Club', '0')])
+    const [monsters] = await prepareMonsters([troll(), commoner])
+    expect(monsters.commoner.weapons.club.useButtonValue).toBe('checked')
   })
 
   // the parser and the fallback take the item itself, so same-name weapons stay apart

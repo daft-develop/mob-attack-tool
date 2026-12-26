@@ -1,3 +1,4 @@
+import { isMobAttackItem } from './core/attack.js'
 import { getMaxDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
 
@@ -24,15 +25,14 @@ const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
 /**
  * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
  * @param {Item5e} weaponData - the weapon, an item on its actor
- * @param {object} weapons - every weapon in the dialog, by item id
  * @param {string} desc - the actor's flattenMultiExtraDesc, flattened once per actor by the caller
  * @returns {[number, boolean]} the number of attacks and whether the weapon is pre-checked
  */
-export function getMultiattackFromActor(weaponData, weapons, desc) {
+export function getMultiattackFromActor(weaponData, desc) {
   const weaponName = weaponData.name
   const actorData = weaponData.actor
   // If attacker has only one weapon and no multiattack, autoselect it
-  let multiattack = [1, Object.keys(weapons).length === 1]
+  let multiattack = [1, actorData.items.contents.filter(isMobAttackItem).length === 1]
 
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
@@ -213,16 +213,15 @@ export function getMultiattackFromActor(weaponData, weapons, desc) {
  * With autoDetect 2, when the Multiattack checks none of them, the weapon with the
  * highest maximum damage (first damage part, times its attacks) is checked instead
  * @param {Object<string, Item5e>} actorWeapons - the token's new weapons, by item id
- * @param {object} weapons - every weapon in the dialog so far, by item id
  * @param {string} desc - the token's flattenMultiExtraDesc
  * @param {number} autoDetect - the autoDetectMultiattacks setting: 0 off, 1 counts only, 2 counts and checks
  * @param {Object<string, string[]>} damageFormulas - each weapon's normal damage formulas, by item id
  * @returns {Promise<Object<string, [number, boolean]>>} item id → [number of attacks, pre-checked]
  */
-export async function detectMultiattacks(actorWeapons, weapons, desc, autoDetect, damageFormulas) {
+export async function detectMultiattacks(actorWeapons, desc, autoDetect, damageFormulas) {
   const detected = {}
   for (const [id, weapon] of Object.entries(actorWeapons)) {
-    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon, weapons, desc) : [1, false]
+    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon, desc) : [1, false]
     if (autoDetect !== 2) detected[id][1] = false
   }
   if (autoDetect !== 2 || Object.values(detected).some(([, checked]) => checked)) return detected
