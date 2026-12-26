@@ -1,6 +1,30 @@
 import { getScalingFactor } from './core/damage.js'
+import { flattenEnrichedHTML } from './foundry/text.js'
 
-export function getMultiattackFromActor(weaponName, actorData, weapons, options) {
+/**
+ * Plain-text description of an actor's Multiattack or Extra Attack item,
+ * flattened (see flattenEnrichedHTML) so the multiattack parser can split on spaces.
+ * @param {Actor5e} actor - The actor to inspect.
+ * @returns {Promise<string>} The description, or '' if the actor has neither item.
+ */
+export async function flattenMultiExtraDesc(actor) {
+  // Multiattack first, as the parser reads it, whatever the item order
+  const items = actor.items.contents
+  const multiAttackItem = items.find(i => i.name.startsWith('Multiattack'))
+    ?? items.find(i => i.name.startsWith('Extra Attack'))
+  return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
+}
+
+/**
+ * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
+ * @param {string} weaponName - the weapon's name
+ * @param {Actor5e} actorData - the weapon's actor
+ * @param {object} weapons - every weapon in the dialog, by item id
+ * @param {object} options - checkMaxDamageWeapon / maxDamageWeapon from prepareMonsters
+ * @param {string} desc - the actor's flattenMultiExtraDesc, flattened once per actor by the caller
+ * @returns {[number, boolean]} the number of attacks and whether the weapon is pre-checked
+ */
+export function getMultiattackFromActor(weaponName, actorData, weapons, options, desc) {
   // If attacker has only one weapon and no multiattack, autoselect it
   let multiattack = [1, Object.keys(weapons).length === 1]
   let weaponData = actorData.items.getName(weaponName)
@@ -14,18 +38,6 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, options)
         multiattack = [getScalingFactor(weaponData), false]
       }
     }
-
-    // Find Multiattack description
-    let desc = actorData.items.contents.filter(i => i.name.startsWith('Multiattack'))[0].system.description.value
-    if (desc.endsWith('.</p>')) {
-      desc = desc.slice(0, -5)
-    }
-
-    // Strip description of html tags
-    desc = desc.replace(/(<([^>]+)>)/gi, '')
-
-    // Remove &nbsp; and trailing whitespaces
-    desc = desc.replace(/&nbsp;/g, ' ').trim()
 
     // First split multiattack description in general and specific parts
     let attackIndex = desc.indexOf(`attack`)
