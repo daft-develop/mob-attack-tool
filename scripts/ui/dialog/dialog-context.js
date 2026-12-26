@@ -2,7 +2,7 @@
 // "Context" as in ApplicationV2's _prepareContext.
 import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, isMobAttackItem } from '../../core/attack.js'
-import { getDamageFormulaAndType } from '../../core/damage.js'
+import { getAverageDamage, getDamageFormulaAndType, getMaxDamage } from '../../core/damage.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
 import { getMultiattackFromActor, flattenMultiExtraDesc } from '../../multiattack.js'
 
@@ -78,7 +78,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     let numAttacksTotal, preChecked
     let numCheckedWeapons = 0
     let highestDamageFormula = 0, maxDamage, maxDamageWeapon
-    let averageDamageRoll
+    // each weapon's normal damage, from getDamageFormulaAndType
+    const damage = {}
     let averageDamage = {}
     let options = {}
     for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
@@ -86,20 +87,9 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
         if (preChecked) numCheckedWeapons++
       }
-      let damageData = getDamageFormulaAndType(weaponData, false)
-      maxDamage = new Roll(damageData[0][0]).alter(((numAttacksTotal > 1) ? numAttacksTotal : 1), 0, { multiplyNumeric: true })
-      maxDamage = await maxDamage.evaluate({ maximize: true })
-      maxDamage = maxDamage.total
-      damageData = getDamageFormulaAndType(weaponData, false)
-      averageDamageRoll = new Roll(damageData[0].join(' + '))
-      let averageDamageValue = 0
-      for (let dTerm of averageDamageRoll.terms.filter(t => t.number > 0 && t.faces > 0)) {
-        averageDamageValue += ((dTerm.faces + 1) / 2) * dTerm.number
-      }
-      for (let nTerm of averageDamageRoll.terms.filter(t => t.number > 0 && !t.faces)) {
-        averageDamageValue += nTerm.number
-      }
-      averageDamage[weaponID] = Math.ceil(averageDamageValue)
+      damage[weaponID] = getDamageFormulaAndType(weaponData, false)
+      maxDamage = await getMaxDamage(damage[weaponID][0][0], numAttacksTotal)
+      averageDamage[weaponID] = getAverageDamage(damage[weaponID][0])
       if (highestDamageFormula < maxDamage) {
         highestDamageFormula = maxDamage
         maxDamageWeapon = weaponData
@@ -116,11 +106,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
       let checkVersatile = attackData.damage.versatile != ''
       for (let j = 0; j < 1 + ((checkVersatile) ? 1 : 0); j++) {
         let isVersatile = (j < 1) ? false : attackData.damage.versatile != ''
-        let damageData = getDamageFormulaAndType(weaponData, isVersatile)
-        let weaponDamageText = ``
-        for (let i = 0; i < damageData[0].length; i++) {
-          ((i > 0) ? weaponDamageText += `<br>${damageData[0][i]} ${damageData[1][i].capitalize()}` : weaponDamageText += `${damageData[0][i]} ${damageData[1][i].capitalize()}`)
-        }
+        const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponID]
+        const weaponDamageText = damageData[0].map((formula, i) => `${formula} ${damageData[1][i].capitalize()}`).join('<br>')
         numAttacksTotal = 1, preChecked = false
         if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc(actor))
         if (autoDetect === 1 || isVersatile) preChecked = false
