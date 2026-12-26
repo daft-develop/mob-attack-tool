@@ -16,7 +16,7 @@ import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}) {
   const autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
   const showMultiattackDescription = game.settings.get(moduleName, 'showMultiattackDescription')
-  let monsters = {}
+  const monsters = {}
   // every attack item in the dialog by item id, and how many of the actors have it
   const weapons = {}
   const availableAttacks = {}
@@ -61,9 +61,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   // weapons are collected per token, in token order: the parser's "only weapon" check
   // counts the dialog's weapons so far
   for (const actor of actorList) {
-    let actorWeapons = {}
-    let items = actor.items.contents
-    for (let item of items) {
+    const actorWeapons = {}
+    for (const item of actor.items.contents) {
       if (isMobAttackItem(item)) {
         if (weapons[item.id]?.id === item.id) {
           availableAttacks[item.id] += 1
@@ -87,58 +86,57 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
     const detected = await detectMultiattacks(actorWeapons, weapons, desc, autoDetect, formulas)
 
-    for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
+    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)
-      let checkVersatile = attackData.damage.versatile != ''
-      for (let j = 0; j < 1 + ((checkVersatile) ? 1 : 0); j++) {
-        let isVersatile = (j < 1) ? false : attackData.damage.versatile != ''
+      const weaponRange = getRangeText(attackData.range)
+      const weaponAttackBonusText = getTextFromAttackBonus(getAttackBonus(weaponData))
+      for (const isVersatile of attackData.damage.versatile != '' ? [false, true] : [false]) {
+        const suffix = isVersatile ? ` (${game.i18n.localize('Versatile')})` : ''
+        const key = weaponID + suffix
         const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponID]
-        const weaponDamageText = damageData[0].map((formula, i) => `${formula} ${damageData[1][i].capitalize()}`).join('<br>')
         // the versatile entry shares the weapon's count and is never pre-checked
-        const numAttacksTotal = detected[weaponID][0]
-        const preChecked = detected[weaponID][1] && !isVersatile
-        let weaponRangeText
-        if (attackData.range.long > 0) {
-          weaponRangeText = `${attackData.range.value}/${attackData.range.long} ${attackData.range.units}.`
-        }
-        else if (attackData.range.value > 0) {
-          weaponRangeText = `${attackData.range.value} ${attackData.range.units}.`
-        }
-        else if (attackData.range.units === 'touch') {
-          weaponRangeText = 'Touch'
-        }
-        else if (attackData.range.units === 'self') {
-          weaponRangeText = 'Self'
-        }
-        else {
-          weaponRangeText = '-'
-        }
-
-        let labelData = {
-          numAttacksName: `numAttacks${(weaponData.id + ((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)).replace(' ', '-')}`,
-          numAttack: numAttacksTotal,
+        const [numAttack, preChecked] = detected[weaponID]
+        monsters[actor.id].weapons[key] = {
+          numAttacksName: `numAttacks${key.replace(' ', '-')}`,
+          numAttack,
           weaponActorName: weaponData.actor.name,
           weaponId: weaponData.id,
           weaponImg: weaponData.img,
           weaponNameImg: weaponData.name.replace(' ', '-'),
-          weaponName: `${weaponData.name}${((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)}`,
-          weaponAttackBonusText: getTextFromAttackBonus(getAttackBonus(weaponData)),
-          weaponRange: weaponRangeText,
-          weaponDamageText: weaponDamageText,
-          useButtonName: `use${(weaponData.id + ((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)).replace(' ', '-')}`,
-          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked) ? `checked` : ``,
+          weaponName: weaponData.name + suffix,
+          weaponAttackBonusText,
+          weaponRange,
+          weaponDamageText: getDamageText(damageData),
+          useButtonName: `use${key.replace(' ', '-')}`,
+          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
           averageDamage: averageDamage[weaponID],
-        }
-        if (j === 0) {
-          monsters[actor.id]['weapons'][weaponID] = { ...labelData }
-        }
-        else {
-          monsters[actor.id]['weapons'][weaponID + ` (${game.i18n.localize('Versatile')})`] = { ...labelData }
         }
       }
     }
   }
   return [monsters, weapons, availableAttacks]
+}
+
+/**
+ * A weapon's range as the dialog shows it, e.g. '20/60 ft.', 'Touch' or '-'
+ * @param {object} range - the attack activity's range
+ * @returns {string} the range text
+ */
+function getRangeText(range) {
+  if (range.long > 0) return `${range.value}/${range.long} ${range.units}.`
+  if (range.value > 0) return `${range.value} ${range.units}.`
+  if (range.units === 'touch') return 'Touch'
+  if (range.units === 'self') return 'Self'
+  return '-'
+}
+
+/**
+ * A weapon's damage as the dialog shows it: each formula and its type, one per line
+ * @param {[string[], string[]]} damageData - formulas and types, from getDamageFormulaAndType
+ * @returns {string} the damage text (HTML)
+ */
+function getDamageText([formulas, types]) {
+  return formulas.map((formula, i) => `${formula} ${types[i].capitalize()}`).join('<br>')
 }
 
 /**
