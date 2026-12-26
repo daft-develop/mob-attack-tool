@@ -428,16 +428,14 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(availableAttacks).toEqual({ scimitar: 2, handaxe: 1 })
   })
 
-  // getMultiattackFromActor finds the weapon by name, so with two items of the same
-  // name it reads the first for both. The fallback picks the 1d12 Handaxe, but the
-  // parser compares the 1d6 one against it, so neither is checked. The 1d12 one should be
-  it('looks weapons up by name, so same-name weapons miss the highest-damage pre-check', async () => {
+  // the parser and the fallback take the item itself, so same-name weapons stay apart
+  it('pre-checks the highest-damage weapon among weapons with the same name', async () => {
     const small = weapon('Handaxe', '1d6')
     const large = weapon('Handaxe', '1d12')
     large.id = 'handaxe-2'
     const [monsters] = await prepareMonsters([actor('Berserker', [small, large])])
     expect(monsters.berserker.weapons['handaxe'].useButtonValue).toBe('')
-    expect(monsters.berserker.weapons['handaxe-2'].useButtonValue).toBe('')
+    expect(monsters.berserker.weapons['handaxe-2'].useButtonValue).toBe('checked')
   })
 
   it('adds the flattened description when showMultiattackDescription is on', async () => {

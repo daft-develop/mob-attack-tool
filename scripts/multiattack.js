@@ -23,16 +23,16 @@ const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
 
 /**
  * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
- * @param {string} weaponName - the weapon's name
- * @param {Actor5e} actorData - the weapon's actor
+ * @param {Item5e} weaponData - the weapon, an item on its actor
  * @param {object} weapons - every weapon in the dialog, by item id
  * @param {string} desc - the actor's flattenMultiExtraDesc, flattened once per actor by the caller
  * @returns {[number, boolean]} the number of attacks and whether the weapon is pre-checked
  */
-export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
+export function getMultiattackFromActor(weaponData, weapons, desc) {
+  const weaponName = weaponData.name
+  const actorData = weaponData.actor
   // If attacker has only one weapon and no multiattack, autoselect it
   let multiattack = [1, Object.keys(weapons).length === 1]
-  let weaponData = actorData.items.getName(weaponName)
 
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
@@ -222,7 +222,7 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
 export async function detectMultiattacks(actorWeapons, weapons, desc, autoDetect, damageFormulas) {
   const detected = {}
   for (const [id, weapon] of Object.entries(actorWeapons)) {
-    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon.name, weapon.actor, weapons, desc) : [1, false]
+    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon, weapons, desc) : [1, false]
     if (autoDetect !== 2) detected[id][1] = false
   }
   if (autoDetect !== 2 || Object.values(detected).some(([, checked]) => checked)) return detected
@@ -238,8 +238,7 @@ export async function detectMultiattacks(actorWeapons, weapons, desc, autoDetect
     }
   }
   for (const [id, weapon] of Object.entries(actorWeapons)) {
-    // Known issue: compared by name, like getMultiattackFromActor's lookup
-    if (weapon.actor.items.getName(weapon.name) === maxDamageWeapon) detected[id][1] = true
+    if (weapon === maxDamageWeapon) detected[id][1] = true
   }
   return detected
 }
