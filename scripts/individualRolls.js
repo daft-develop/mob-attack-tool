@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { findWeaponMonster } from './core/monsters.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
@@ -124,10 +125,7 @@ async function rollMobAttackIndividuallySuspended(data) {
       const critMsg = (crits > 0) ? `, ${crits}${hitOrMiss}${game.i18n.localize('MAT.critHitDescription')}` : ``
       const pluralOrNot = ((numHitAttacks === 1) ? ` ${game.i18n.localize((availableAttacks > 1) ? 'MAT.oneAttackPlural' : 'MAT.oneAttackSingular')}` : ` ${game.i18n.localize((availableAttacks > 1) ? 'MAT.multipleAttackPlural' : 'MAT.multipleAttackSingular')}`)
 
-      let actorAmount = data.numSelected
-      if (data.monsters?.[weaponData.actor.id]?.['amount']) {
-        actorAmount = data.monsters[weaponData.actor.id]['amount']
-      }
+      const actorAmount = findWeaponMonster(data.monsters, key)?.amount || data.numSelected
 
       if (availableAttacks === undefined) break
 

@@ -2,7 +2,7 @@
 
 /**
  * Total attacks and average damage of the checked weapons across a mob
- * @param {object} monsters - monster data from prepareMonsters, keyed by actor id
+ * @param {object} monsters - monster data from prepareMonsters, keyed by monster key
  * @returns {{numAttacks: number, averageDamage: number}} the totals
  */
 export function sumCheckedAttacks(monsters) {

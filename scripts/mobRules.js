@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { findWeaponMonster } from './core/monsters.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
@@ -59,10 +60,7 @@ async function rollMobAttackSuspended(data, mobRulesSetting) {
         const sOrNot = ((numHitAttacks > 1) ? 's' : '')
         const targetACtext = game.user.isGM ? `${game.i18n.localize('MAT.targetAC')} ${targetAC}` : ``
 
-        let actorAmount = data.numSelected
-        if (data.monsters?.[weaponData.actor.id]?.['amount']) {
-          actorAmount = data.monsters[weaponData.actor.id]['amount']
-        }
+        const actorAmount = findWeaponMonster(data.monsters, key)?.amount || data.numSelected
 
         let tokenAttackList = []
         let attackToken

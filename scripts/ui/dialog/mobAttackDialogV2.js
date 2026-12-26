@@ -265,16 +265,11 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     matContext.isGM = game.user.isGM
 
-    let _weaponArray = []
-    for (let [, weaponData] of Object.entries(_weapons)) {
-      _weaponArray.push(weaponData)
-    }
     let _monsterArray = []
     for (let [, monsterData] of Object.entries(_monsters)) {
       _monsterArray.push(monsterData)
     }
     this.mat.monsterArray = _monsterArray
-    this.mat.weaponArray = _weaponArray
 
     context.mat = matContext
 
@@ -546,8 +541,8 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async _displayWeapon(event, target) {
-    const weapon = this.mat.weaponArray.find(w => w.id === target.dataset?.itemId)
-    weapon?.sheet.render(true)
+    // data-item-id is the weapon key, see prepareMonsters
+    this.mat.weapons[target.dataset?.itemId]?.sheet.render(true)
   }
 
   static async _displayMonster(event, target) {
