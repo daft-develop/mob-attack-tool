@@ -108,8 +108,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           weaponRange,
           weaponDamageText: getDamageText(damageData),
           useButtonName: `use${key.replace(' ', '-')}`,
-          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
-          averageDamage: averageDamage[weaponID],
+          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][key].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
+          averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponID],
         }
       }
     }

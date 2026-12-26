@@ -479,10 +479,7 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(await detect(sentry)).toEqual({ 'Spear': [1, true], 'Spear (Versatile)': [1, false], 'Dagger': [1, false] })
   })
 
-  // keepCheckboxes reads the versatile entry's state from the normal entry's key, so a
-  // checked normal entry checks the versatile one too. The versatile entry should keep
-  // its own state: ''
-  it('copies the normal entry\'s kept checkbox to the versatile entry', async () => {
+  it('keeps the versatile entry\'s own checkbox', async () => {
     const knight = actor('Knight', [
       feature('Multiattack', 'The knight makes two longsword attacks.'),
       weapon('Longsword', '1d8 + 2', { versatile: 10 }),
@@ -490,13 +487,12 @@ describe('prepareMonsters around multiattack detection', () => {
     const oldMonsters = { knight: { weapons: { 'longsword': { useButtonValue: 'checked' }, 'longsword (Versatile)': { useButtonValue: '' } } } }
     const [monsters] = await prepareMonsters([knight], true, oldMonsters)
     expect(monsters.knight.weapons['longsword'].useButtonValue).toBe('checked')
-    expect(monsters.knight.weapons['longsword (Versatile)'].useButtonValue).toBe('checked')
+    expect(monsters.knight.weapons['longsword (Versatile)'].useButtonValue).toBe('')
   })
 
-  // the versatile entry's damage text uses the versatile formula, but its average is the
-  // normal entry's. Its own average, from 1d10 + 1 and 1d6, would be 10. (test/setup.js
-  // stubs dnd5e's simplifyRollFormula, so the text's formulas aren't simplified)
-  it('shows the versatile damage text with the normal entry\'s average damage', async () => {
+  // 1d10 + 1 and 1d6 average 10 (test/setup.js stubs dnd5e's simplifyRollFormula, so
+  // the text's formulas aren't simplified)
+  it('shows the versatile entry\'s own damage text and average damage', async () => {
     const knight = actor('Knight', [
       feature('Multiattack', 'The knight makes two longsword attacks.'),
       weapon('Longsword', ['1d8 + 2', '1d6'], { versatile: 10, magicalBonus: 1 }),
@@ -504,7 +500,7 @@ describe('prepareMonsters around multiattack detection', () => {
     const [monsters] = await prepareMonsters([knight])
     const versatile = monsters.knight.weapons['longsword (Versatile)']
     expect(versatile.weaponDamageText).toMatch(/^1d10 .* Slashing<br>1d6 Slashing$/)
-    expect(versatile.averageDamage).toBe(11)
+    expect(versatile.averageDamage).toBe(10)
   })
 
   it.each([
