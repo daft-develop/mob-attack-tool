@@ -2,70 +2,67 @@
 // "Context" as in ApplicationV2's _prepareContext.
 import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, isMobAttackItem } from '../../core/attack.js'
-import { getDamageFormulaAndType } from '../../core/damage.js'
+import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
-import { getMultiattackFromActor, flattenMultiExtraDesc } from '../../multiattack.js'
+import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 
 /**
  * Prepare monster data for the mob attack dialog
  * @param {Array<Item5e>} actorList - List of actor objects
  * @param {boolean} keepCheckboxes - Whether to preserve existing checkbox states
  * @param {object} oldMonsters - Previous monster data for checkbox preservation
- * @param {object} weapons - Existing weapons map
- * @param {object} availableAttacks - Existing attack counts
  * @returns {Promise<[object, object, object]>} Tuple of [monsters, weapons, availableAttacks]
  */
-export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}, weapons = {}, availableAttacks = {}) {
-  let monsters = {}
+export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}) {
+  const autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
+  const showMultiattackDescription = game.settings.get(moduleName, 'showMultiattackDescription')
+  const monsters = {}
+  // every attack item in the dialog by item id, and how many of the actors have it
+  const weapons = {}
+  const availableAttacks = {}
 
-  // safety block to set actorList to an empty iterable
-  // if it wasn't passed in correctly
-  if (actorList == null || actorList == undefined) {
-    actorList = []
+  actorList ??= []
+
+  // The Multiattack / Extra Attack description, flattened at most once per actor
+  // and shared by the dialog and the multiattack parser (enriching is async and
+  // may resolve @UUID links)
+  const descriptions = new Map()
+  const getMultiattackDesc = (actor) => {
+    if (!descriptions.has(actor)) descriptions.set(actor, flattenMultiExtraDesc(actor))
+    return descriptions.get(actor)
   }
 
-  for (let actor of actorList) {
-    if (monsters[actor.id]) {
-      if (monsters[actor.id].id === actor.id) {
-        monsters[actor.id].amount += 1
+  const firstActors = new Map()
+  for (const actor of actorList) {
+    if (!monsters[actor.id]) {
+      firstActors.set(actor.id, actor)
+      monsters[actor.id] = {
+        id: actor.id,
+        amount: 0,
+        actorId: actor.id,
+        actorImg: actor.img,
+        actorNameImg: actor.name.replace(' ', '-'),
+        actorName: actor.name,
+        weapons: {},
+        optionVisible: true,
       }
     }
-    else {
-      monsters[actor.id] = { id: actor.id, amount: 1, optionVisible: false, img: actor.img, name: actor.name }
+    monsters[actor.id].amount += 1
+  }
+  for (const [actorId, actor] of firstActors) {
+    const monster = monsters[actorId]
+    monster.actorAmount = `${monster.amount}x`
+    if (showMultiattackDescription) {
+      // '' when the actor doesn't have multi or extra attack; the template hides it when empty
+      monster.multiattackDesc = await getMultiattackDesc(actor)
     }
   }
 
-  for (let actor of actorList) {
-    // The Multiattack / Extra Attack description, flattened at most once per actor
-    // and shared by the dialog and the multiattack parser (enriching is async and
-    // may resolve @UUID links)
-    let multiattackDesc
-    const getMultiattackDesc = async () => (multiattackDesc ??= await flattenMultiExtraDesc(actor))
-
-    if (monsters[actor.id]) {
-      if (!monsters[actor.id].optionVisible) {
-        let monsterData = {
-          id: monsters[actor.id].id,
-          amount: monsters[actor.id].amount,
-          actorId: monsters[actor.id].id,
-          actorAmount: `${monsters[actor.id].amount}x`,
-          actorImg: monsters[actor.id].img,
-          actorNameImg: monsters[actor.id].name.replace(' ', '-'),
-          actorName: monsters[actor.id].name,
-          weapons: {},
-        }
-        monsters[actor.id] = { ...monsterData }
-        monsters[actor.id].optionVisible = true
-        if (game.settings.get(moduleName, 'showMultiattackDescription')) {
-          // '' when the actor doesn't have multi or extra attack; the template hides it when empty
-          monsters[actor.id]['multiattackDesc'] = await getMultiattackDesc()
-        }
-      }
-    }
-
-    let actorWeapons = {}
-    let items = actor.items.contents
-    for (let item of items) {
+  // weapons are collected per token, in token order: the parser's "only weapon" check
+  // counts the dialog's weapons so far
+  for (const actor of actorList) {
+    const actorWeapons = {}
+    for (const item of actor.items.contents) {
       if (isMobAttackItem(item)) {
         if (weapons[item.id]?.id === item.id) {
           availableAttacks[item.id] += 1
@@ -77,100 +74,69 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         }
       }
     }
-    let numAttacksTotal, preChecked
-    let numCheckedWeapons = 0
-    let highestDamageFormula = 0, maxDamage, maxDamageWeapon
-    let averageDamageRoll
-    let averageDamage = {}
-    let options = {}
-    let autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
-    for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
-      if (autoDetect === 2) {
-        [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
-        if (preChecked) numCheckedWeapons++
-      }
-      let damageData = getDamageFormulaAndType(weaponData, false)
-      damageData = (typeof damageData[0][0] === 'undefined') ? '0' : damageData[0][0]
-      maxDamage = new Roll(damageData).alter(((numAttacksTotal > 1) ? numAttacksTotal : 1), 0, { multiplyNumeric: true })
-      maxDamage = await maxDamage.evaluate({ maximize: true })
-      maxDamage = maxDamage.total
-      damageData = getDamageFormulaAndType(weaponData, false)
-      averageDamageRoll = new Roll(damageData[0].join(' + '))
-      let averageDamageValue = 0
-      for (let dTerm of averageDamageRoll.terms.filter(t => t.number > 0 && t.faces > 0)) {
-        averageDamageValue += ((dTerm.faces + 1) / 2) * dTerm.number
-      }
-      for (let nTerm of averageDamageRoll.terms.filter(t => t.number > 0 && !t.faces)) {
-        averageDamageValue += nTerm.number
-      }
-      averageDamage[weaponID] = Math.ceil(averageDamageValue)
-      if (highestDamageFormula < maxDamage) {
-        highestDamageFormula = maxDamage
-        maxDamageWeapon = weaponData
-      }
+    // each weapon's normal damage, from getDamageFormulaAndType
+    const damage = {}
+    const averageDamage = {}
+    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
+      damage[weaponID] = getDamageFormulaAndType(weaponData, false)
+      averageDamage[weaponID] = getAverageDamage(damage[weaponID][0])
     }
+    // only flatten the description when the parser reads it
+    const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
+    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
+    const detected = await detectMultiattacks(actorWeapons, weapons, desc, autoDetect, formulas)
 
-    if (numCheckedWeapons === 0) {
-      options['checkMaxDamageWeapon'] = true
-      options['maxDamageWeapon'] = maxDamageWeapon
-    }
-
-    for (let [weaponID, weaponData] of Object.entries(actorWeapons)) {
+    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)
-      let checkVersatile = attackData.damage.versatile != ''
-      for (let j = 0; j < 1 + ((checkVersatile) ? 1 : 0); j++) {
-        let isVersatile = (j < 1) ? false : attackData.damage.versatile != ''
-        let damageData = getDamageFormulaAndType(weaponData, isVersatile)
-        let weaponDamageText = ``
-        for (let i = 0; i < damageData[0].length; i++) {
-          ((i > 0) ? weaponDamageText += `<br>${damageData[0][i]} ${damageData[1][i].capitalize()}` : weaponDamageText += `${damageData[0][i]} ${damageData[1][i].capitalize()}`)
-        }
-        numAttacksTotal = 1, preChecked = false
-        autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
-        if (autoDetect > 0) [numAttacksTotal, preChecked] = getMultiattackFromActor(weaponData.name, weaponData.actor, weapons, options, await getMultiattackDesc())
-        if (autoDetect === 1 || isVersatile) preChecked = false
-        let weaponRangeText
-        if (attackData.range.long > 0) {
-          weaponRangeText = `${attackData.range.value}/${attackData.range.long} ${attackData.range.units}.`
-        }
-        else if (attackData.range.value > 0) {
-          weaponRangeText = `${attackData.range.value} ${attackData.range.units}.`
-        }
-        else if (attackData.range.units === 'touch') {
-          weaponRangeText = 'Touch'
-        }
-        else if (attackData.range.units === 'self') {
-          weaponRangeText = 'Self'
-        }
-        else {
-          weaponRangeText = '-'
-        }
-
-        let labelData = {
-          numAttacksName: `numAttacks${(weaponData.id + ((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)).replace(' ', '-')}`,
-          numAttack: numAttacksTotal,
+      const weaponRange = getRangeText(attackData.range)
+      const weaponAttackBonusText = getTextFromAttackBonus(getAttackBonus(weaponData))
+      for (const isVersatile of attackData.damage.versatile != '' ? [false, true] : [false]) {
+        const suffix = isVersatile ? ` (${game.i18n.localize('Versatile')})` : ''
+        const key = weaponID + suffix
+        const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponID]
+        // the versatile entry shares the weapon's count and is never pre-checked
+        const [numAttack, preChecked] = detected[weaponID]
+        monsters[actor.id].weapons[key] = {
+          numAttacksName: `numAttacks${key.replace(' ', '-')}`,
+          numAttack,
           weaponActorName: weaponData.actor.name,
           weaponId: weaponData.id,
           weaponImg: weaponData.img,
           weaponNameImg: weaponData.name.replace(' ', '-'),
-          weaponName: `${weaponData.name}${((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)}`,
-          weaponAttackBonusText: getTextFromAttackBonus(getAttackBonus(weaponData)),
-          weaponRange: weaponRangeText,
-          weaponDamageText: weaponDamageText,
-          useButtonName: `use${(weaponData.id + ((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)).replace(' ', '-')}`,
-          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked) ? `checked` : ``,
+          weaponName: weaponData.name + suffix,
+          weaponAttackBonusText,
+          weaponRange,
+          weaponDamageText: getDamageText(damageData),
+          useButtonName: `use${key.replace(' ', '-')}`,
+          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
           averageDamage: averageDamage[weaponID],
-        }
-        if (j === 0) {
-          monsters[actor.id]['weapons'][weaponID] = { ...labelData }
-        }
-        else if (j === 1) {
-          monsters[actor.id]['weapons'][weaponID + ` (${game.i18n.localize('Versatile')})`] = { ...labelData }
         }
       }
     }
   }
   return [monsters, weapons, availableAttacks]
+}
+
+/**
+ * A weapon's range as the dialog shows it, e.g. '20/60 ft.', 'Touch' or '-'
+ * @param {object} range - the attack activity's range
+ * @returns {string} the range text
+ */
+function getRangeText(range) {
+  if (range.long > 0) return `${range.value}/${range.long} ${range.units}.`
+  if (range.value > 0) return `${range.value} ${range.units}.`
+  if (range.units === 'touch') return 'Touch'
+  if (range.units === 'self') return 'Self'
+  return '-'
+}
+
+/**
+ * A weapon's damage as the dialog shows it: each formula and its type, one per line
+ * @param {[string[], string[]]} damageData - formulas and types, from getDamageFormulaAndType
+ * @returns {string} the damage text (HTML)
+ */
+function getDamageText([formulas, types]) {
+  return formulas.map((formula, i) => `${formula} ${types[i].capitalize()}`).join('<br>')
 }
 
 /**
