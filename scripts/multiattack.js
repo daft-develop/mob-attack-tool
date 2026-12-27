@@ -72,8 +72,9 @@ const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 const substitutePattern = /\buse (?:its )?([a-z][a-z' -]*?) in place of (one|any)(?: other)?(?: ([a-z][a-z' -]*?))? attack\b/
 // The same in SRD 5.2: "It can replace one attack with a Tail attack", "... any attack with a
 // use of Poisonous Spittle", "... the Claw attack with a use of Fire Breath if available".
-// Whether it replaces one attack or any, the attacks it may replace, and the weapon
-const replacePattern = /\breplace (one|any|the) (?:([a-z][a-z' -]*?) )?attack with (?:a use of |an? )?(.+?)(?: attack)?(?: if available)?$/
+// Whether it replaces one attack or any, the attacks it may replace, and the weapon. It is a
+// sentence of its own, so a sentence that only ends with one keeps its attacks
+const replacePattern = /^it can replace (one|any|the) (?:([a-z][a-z' -]*?) )?attack with (?:a use of |an? )?(.+?)(?: attack)?(?: if available)?$/
 // Where an alternative to the main option starts, inside a sentence: an "or" before a verb
 // ("... or uses its Hurl Flame twice", SRD 5.2 "..., or it makes two Hurl Flame attacks") or
 // a number ("... melee attacks or two ranged attacks", "... one with its hooves or two with

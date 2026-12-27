@@ -347,4 +347,11 @@ describe('prepareMonsters multiattack detection, SRD 5.2 monsters', () => {
   for (const { monster: name, srdReading } of srd52Multiattacks.filter(row => row.srdReading)) {
     it.todo(`${name}: ${JSON.stringify(srdReading)}`)
   }
+
+  // a substitute is a sentence of its own: one run into the sentence before it (dnd5e's
+  // "attacks.It can replace ...") doesn't take that sentence's attacks with it
+  it('keeps the attacks of a sentence that runs into a substitute', async () => {
+    const dragon = srd52Multiattacks.find(row => row.monster === 'Young Bronze Dragon')
+    expect(await detect(monster(dragon.monster, dragon.dnd5eDesc, dragon.weapons))).toEqual(dragon.expected)
+  })
 })
