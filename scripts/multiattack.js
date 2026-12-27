@@ -21,6 +21,10 @@ export async function flattenMultiExtraDesc(actor) {
 const dictStrNum = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const interpunction = [',', '.', ':']
 const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
+// The opening clause: the first number word that leads up to "attack(s)" without a
+// sentence or clause break, and the words between them, e.g. "three melee attacks"
+// (kind "melee"), "two scimitar attacks" (kind "scimitar") or "one attack" (no kind)
+const headPattern = new RegExp(`\\b(${Object.keys(dictStrNum).join('|')}) (?:([^.:;]*?) )?attacks?\\b`)
 
 /**
  * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
@@ -41,46 +45,28 @@ export function getMultiattackFromActor(weaponData, desc) {
 
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
-    // First split multiattack description in general and specific parts
-    let attackIndex = desc.indexOf(`attack`)
+    // The opening clause gives the total and, optionally, the kind of attacks
+    const head = desc.match(headPattern)
+    // without a number of attacks there is nothing to count
+    if (!head) return multiattack
+    const [, numberWord, kind = ``] = head
+    const name = weaponName.toLowerCase()
     let attackType = ``
-    if (desc.indexOf(`melee attacks`) !== -1) {
-      attackIndex = desc.indexOf(`melee attacks`)
-      if (desc.indexOf(`ranged attacks`) !== -1) {
-        attackType = `choose`
-      }
-      else {
-        attackType = `melee`
-      }
+    if (kind === `melee` || kind === `ranged`) {
+      // offering the other kind too ("Or the captain makes two ranged attacks") is a choice
+      const otherKind = kind === `melee` ? `ranged` : `melee`
+      attackType = desc.includes(`${otherKind} attacks`) ? `choose` : kind
     }
-    else if (desc.indexOf(`ranged attacks`) !== -1) {
-      attackIndex = desc.indexOf(`ranged attacks`)
-      attackType = `ranged`
-    }
-    else if (desc.indexOf(`${weaponName.toLowerCase()} attacks`) !== -1 || desc.indexOf(`${weaponName.toLowerCase()}s attacks`) !== -1) {
-      attackIndex = desc.indexOf(`${weaponName.toLowerCase()} attacks`)
+    else if (kind === name || kind === `${name}s`) {
       attackType = `specific`
     }
+    const numAttacksTotal = dictStrNum[numberWord]
+    // a melee, ranged or weapon head gives its number to this weapon, unless the rest says otherwise
+    let numAttacksWeapon = attackType !== `` ? numAttacksTotal : 0
 
-    // Split up description into words for analysis
-    let initialWords = desc.slice(0, attackIndex).split(' ')
-
-    // Then detect overall number of multiattack attacks
-    let numAttacksTotal = 0
-    let numAttacksWeapon = 0
-    for (let word of initialWords) {
-      if (dictStrNum[word]) {
-        if (attackType !== ``) {
-          numAttacksWeapon = dictStrNum[word]
-        }
-        numAttacksTotal = dictStrNum[word]
-        break
-      }
-    }
-
-    // Next detect specific number of attacks of this weapon
+    // Next detect specific number of attacks of this weapon, from the rest of the text
     // (This is the complicated / messy part.)
-    let remainingWords = desc.slice(attackIndex + attackType.length + 8).split(' ').reverse()
+    let remainingWords = desc.slice(head.index + head[0].length).split(' ').reverse()
 
     if (remainingWords.length < 3) {
       // the attack activity's actionType: mwak, rwak, msak or rsak
@@ -155,13 +141,11 @@ export function getMultiattackFromActor(weaponData, desc) {
     }
 
     // either return the specific or total number of multiattacks
-    if (numAttacksTotal !== 0) {
-      if (numAttacksWeapon !== 0) {
-        multiattack = [(numWeaponsInventory === numAttacksWeapon && numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksWeapon, (attackType !== `choose`) ? true : false]
-      }
-      else if (weaponDetected) {
-        multiattack = [(numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksTotal, (attackType !== `choose`) ? true : false]
-      }
+    if (numAttacksWeapon !== 0) {
+      multiattack = [(numWeaponsInventory === numAttacksWeapon && numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksWeapon, (attackType !== `choose`) ? true : false]
+    }
+    else if (weaponDetected) {
+      multiattack = [(numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksTotal, (attackType !== `choose`) ? true : false]
     }
   }
   // Extra Attack works with the Attack action, and casting a spell is another action (SRD 5.1

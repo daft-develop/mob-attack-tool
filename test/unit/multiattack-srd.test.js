@@ -349,6 +349,18 @@ describe('prepareMonsters multiattack detection, corner cases', () => {
     expect(await detect(duelist)).toEqual({ Mace: [1, true], Shortsword: [1, true] })
   })
 
+  // shapechangers such as were-creatures open with their form; the count starts at the
+  // number word, so the lead-in (and its "while") changes nothing
+  it.each([
+    ['two attacks: one with its bite and one with its claws.', [['Bite', '1d8 + 2'], ['Claws', '2d4 + 2'], ['Spear', '1d6 + 2']]],
+    ['two spear attacks.', [['Spear', '1d6 + 2'], ['Bite', '1d8 + 2']]],
+    ['two melee attacks.', [['Spear', '1d6 + 2', { weaponType: 'simpleM' }], ['Bite', '1d8 + 2']]],
+  ])('ignores a form lead-in before "makes %s"', async (rest, weapons) => {
+    const plain = monster('Shifter', `The shifter makes ${rest}`, weapons)
+    const leadIn = monster('Shifter', `While in its hybrid form, the shifter makes ${rest}`, weapons)
+    expect(await detect(leadIn)).toEqual(await detect(plain))
+  })
+
   it('collapses to 1 when the weapon count, its attacks and the total all match', async () => {
     const guard = monster('Guard', 'The guard makes two attacks: two with its spear.', [['Spear', '1d6'], ['Dagger', '1d4']])
     expect(await detect(guard)).toEqual({ Spear: [1, true], Dagger: [1, false] })
