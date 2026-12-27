@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { findMonsterActor, findMonsterActors, findWeaponMonster, getMonsterKeys, isSameMonster } from '../../scripts/core/monsters.js'
+import { findMonsterActor, findMonsterActors, findWeaponMonster, getMonsterKeys, getTokensToRelease, isSameMonster } from '../../scripts/core/monsters.js'
 import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 import { actor, feature, installMocks, weapon } from './support/dnd5e-mocks.js'
 
@@ -192,5 +192,33 @@ describe('prepareMonsters token groups', () => {
       expect(isSameMonster(goblinA, goblinB)).toBe(true)
       expect(isSameMonster(goblinA, actor('Ogre', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
     })
+  })
+})
+
+describe('getTokensToRelease', () => {
+  const [a1, a2] = [{ id: 'goblin' }, { id: 'goblin' }]
+  const [t1, t2, t3] = [{ id: 't1', actor: a1 }, { id: 't2', actor: a2 }, { id: 't3', actor: { id: 'goblin' } }]
+
+  it('releases the tokens of the removed actors', () => {
+    expect(getTokensToRelease([t1, t2, t3], [a1, a2, t3.actor], 1)).toEqual([t3, t2])
+  })
+
+  // raising the count past the selected tokens adds copies of the first actor
+  it('keeps the first token when a copy of its actor is removed', () => {
+    expect(getTokensToRelease([t1, t2], [a1, a2, a1], 1)).toEqual([t2])
+  })
+
+  // e.g. world actors added by the count, which have no token
+  it('releases the last tokens when the removed actors have none', () => {
+    expect(getTokensToRelease([t1, t2], [a1, a2, { id: 'goblin' }, { id: 'goblin' }], 1)).toEqual([t2])
+  })
+
+  it('releases nothing while no more tokens are selected than the count', () => {
+    expect(getTokensToRelease([t1], [a1, a2, a1], 2)).toEqual([])
+    expect(getTokensToRelease([], [a1], 0)).toEqual([])
+  })
+
+  it('releases every token at 0', () => {
+    expect(getTokensToRelease([t1, t2], [a1, a2], 0)).toEqual([t2, t1])
   })
 })

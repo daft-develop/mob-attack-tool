@@ -86,6 +86,36 @@ export function findMonsterActors(actorList, monsterKey) {
 }
 
 /**
+ * The selected tokens to release when the dialog lowers a monster's count
+ * The monster's first `count` actors stay, and each holds on to one token of its
+ * own actor. Raising a count past the selected tokens adds copies of the first
+ * actor, so one actor can appear more than once: a copy holds no token beyond
+ * the first. Tokens no remaining actor holds go first, the last selected first,
+ * then held ones from the end, until no more tokens are selected than `count`
+ * @param {Token5e[]} tokens - the monster's selected tokens, in selection order
+ * @param {Actor5e[]} monsterActors - the monster's actors, see findMonsterActors
+ * @param {number} count - the new number of the monster's actors
+ * @returns {Token5e[]} the tokens to release, in release order
+ */
+export function getTokensToRelease(tokens, monsterActors, count) {
+  const extra = tokens.length - count
+  if (extra <= 0) return []
+  const kept = monsterActors.slice(0, count)
+  const held = []
+  const loose = []
+  for (const token of tokens) {
+    const i = kept.indexOf(token.actor)
+    if (i === -1) {
+      loose.push(token)
+      continue
+    }
+    kept.splice(i, 1)
+    held.push(token)
+  }
+  return [...loose.reverse(), ...held.reverse()].slice(0, extra)
+}
+
+/**
  * Whether two actors belong to the same monster: the same actor id and, unless
  * the splitMobsByWeapons setting is off, the same attack items, e.g. a saved
  * mob's world actor and an unchanged unlinked token
