@@ -70,6 +70,10 @@ const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 // melee attack", "... its claws in place of one other attack", "... in place of one longsword
 // attack". The weapon, whether it replaces one attack or any, and the attacks it may replace
 const substitutePattern = /\buse (?:its )?([a-z][a-z' -]*?) in place of (one|any)(?: other)?(?: ([a-z][a-z' -]*?))? attack\b/
+// The same in SRD 5.2: "It can replace one attack with a Tail attack", "... any attack with a
+// use of Poisonous Spittle", "... the Claw attack with a use of Fire Breath if available".
+// Whether it replaces one attack or any, the attacks it may replace, and the weapon
+const replacePattern = /\breplace (one|any|the) (?:([a-z][a-z' -]*?) )?attack with (?:a use of |an? )?(.+?)(?: attack)?(?: if available)?$/
 // Where an alternative to the main option starts, inside a sentence: an "or" before a verb
 // ("... or uses its Hurl Flame twice", SRD 5.2 "..., or it makes two Hurl Flame attacks") or
 // a number ("... melee attacks or two ranged attacks", "... one with its hooves or two with
@@ -150,10 +154,12 @@ export function parseMultiattackText(desc) {
   for (const sentence of desc.toLowerCase().split(/\.(?:\s+|$)/)) {
     if (!sentence) continue
     const substitute = sentence.match(substitutePattern)
+    const replace = sentence.match(replacePattern)
     // "Or the captain makes two ranged attacks with its daggers."
     if (/^(?:or|alternatively)\b/.test(sentence)) alternatives.push(sentence)
     else if (formSentencePattern.test(sentence) && mainSentences.length) alternatives.push(sentence)
     else if (substitute) substitutes.push({ name: substitute[1], one: substitute[2] === `one`, of: substitute[3] ?? `` })
+    else if (replace) substitutes.push({ name: replace[3], one: replace[1] !== `any`, of: replace[2] ?? `` })
     else mainSentences.push(sentence)
   }
   const [main, ...inlineAlternatives] = mainSentences.join('. ').split(alternativeSplit)

@@ -194,15 +194,14 @@ const srd52Multiattacks = [
     expected: { 'Fiery Bolt': [2, true], 'Bladed Arm': [2, false] },
   },
   {
-    // "replace one attack with a Bite attack" isn't read as a substitute, so the bite deals
-    // more than either weapon but stays unchecked.
+    // "replace one attack with a Bite attack": the bite deals more than the longbow, so it
+    // replaces one of its attacks.
     // dnd5eDesc typo: "The weretiger two attacks", no "makes"; read the same
     monster: 'Weretiger',
     desc: 'The weretiger makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.',
     dnd5eDesc: 'The weretiger two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.',
     weapons: [['Longbow (Humanoid or Hybrid Form Only)', '2d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }], ['Bite (Tiger or Hybrid Form Only)', '2d8 + 3'], ['Scratch', '2d6 + 3']],
-    expected: { 'Longbow (Humanoid or Hybrid Form Only)': [2, true], 'Bite (Tiger or Hybrid Form Only)': [1, false], 'Scratch': [2, false] },
-    srdReading: { 'Longbow (Humanoid or Hybrid Form Only)': [1, true], 'Bite (Tiger or Hybrid Form Only)': [1, true], 'Scratch': [2, false] },
+    expected: { 'Longbow (Humanoid or Hybrid Form Only)': [1, true], 'Bite (Tiger or Hybrid Form Only)': [1, true], 'Scratch': [2, false] },
   },
   {
     // a summoned creature (the Giant Insect spell): the count comes from the spell level, so
@@ -307,17 +306,16 @@ const srd52Multiattacks = [
     expected: { 'Necrotic Sword': [2, true], 'Necrotic Bow': [2, false] },
   },
   {
-    // "replace one attack with a Tail attack": the tail deals more than a spear, but the
-    // substitution isn't read
+    // "replace one attack with a Tail attack": the tail deals more than a spear, so it
+    // replaces one
     monster: 'Ice Devil',
     desc: 'The devil makes three Ice Spear attacks. It can replace one attack with a Tail attack.',
     weapons: [['Tail', ['3d6 + 5', '4d8']], ['Ice Spear', ['2d8 + 5', '3d6']]],
-    expected: { 'Tail': [1, false], 'Ice Spear': [3, true] },
-    srdReading: { 'Tail': [1, true], 'Ice Spear': [2, true] },
+    expected: { 'Tail': [1, true], 'Ice Spear': [2, true] },
   },
   {
-    // the gore, which isn't in the "using" list, deals less than a javelin, so it stays
-    // unchecked with one attack
+    // "replace one attack with a Gore attack": the gore deals less than a javelin, so it stays
+    // unchecked
     monster: 'Wereboar',
     desc: 'The wereboar makes two attacks, using Javelin or Tusk in any combination. It can replace one attack with a Gore attack.',
     weapons: [['Javelin (Humanoid or Hybrid Form Only)', '3d6 + 3', { weaponType: 'simpleM' }], ['Gore  (Boar or Hybrid Form Only)', '2d8 + 3'], ['Tusk (Boar or Hybrid Form Only)', '2d6 + 3']],
