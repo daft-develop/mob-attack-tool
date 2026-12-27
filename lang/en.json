@@ -124,6 +124,8 @@
 	"SETTINGS.MAT.showMultiattackDescriptionHint": "If enabled, then a multiattack description will be shown for any mob attacker that has a multiattack feature on their actor sheet. (Client specific setting)",
 	"SETTINGS.MAT.autoDetectMultiattacks": "Autodetect multiattack",
 	"SETTINGS.MAT.autoDetectMultiattacksHint": "Attempt to automatically detect the multiattack weapon options of mob attackers. If set to \"Autodetect + autoselect\", then the multiattack weapon options should already be selected when you open the Mob Attack dialog. (Client specific setting)",
+	"SETTINGS.MAT.splitMobsByWeapons": "Split Mobs by Weapon Set",
+	"SETTINGS.MAT.splitMobsByWeaponsHint": "When multiple unlinked actor tokens have different weapons, break them into separate mobs (unchecked follows legacy behavior)",
 	"SETTINGS.MAT.noAutoDetect": "No autodetect",
 	"SETTINGS.MAT.autoDetectOnly": "Autodetect only",
 	"SETTINGS.MAT.autoDetectAndSelect": "Autodetect + autoselect",

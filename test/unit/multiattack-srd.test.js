@@ -78,7 +78,7 @@ class Roll {
 let settings
 
 beforeEach(() => {
-  settings = { autoDetectMultiattacks: 2, showMultiattackDescription: false }
+  settings = { autoDetectMultiattacks: 2, showMultiattackDescription: false, splitMobsByWeapons: true }
   game.settings = { get: (scope, key) => settings[key] }
   game.i18n = { localize: key => key }
   globalThis.Roll = Roll
@@ -484,6 +484,35 @@ describe('prepareMonsters around multiattack detection', () => {
       const [kept] = await prepareMonsters([b], true, monsters)
       expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
       expect(kept.goblin.weapons.handaxe.useButtonValue).toBe('checked')
+    })
+  })
+
+  describe('with splitMobsByWeapons off', () => {
+    beforeEach(() => {
+      settings.splitMobsByWeapons = false
+    })
+
+    // as before tokens were split: one monster per actor id listing every token's
+    // weapons, each counted by the tokens that have it; but only one pre-check
+    it('groups same-id actors into one monster with all their weapons', async () => {
+      const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+      const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
+      const [monsters, weapons, availableAttacks] = await prepareMonsters([goblinA, goblinB, goblinA])
+      expect(Object.keys(monsters)).toEqual(['goblin'])
+      expect(monsters.goblin.amount).toBe(3)
+      expect(availableAttacks).toEqual({ scimitar: 3, handaxe: 1 })
+      expect(weapons.scimitar).toBe(goblinA.items.contents[0])
+      expect(monsters.goblin.weapons.scimitar.useButtonValue).toBe('checked')
+      expect(monsters.goblin.weapons.handaxe.useButtonValue).toBe('')
+    })
+
+    it('keys and compares actors by id alone', () => {
+      const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+      const goblinB = actor('Goblin', [weapon('Handaxe', '1d6')])
+      expect(getMonsterKeys([goblinA, goblinB])).toEqual(['goblin', 'goblin'])
+      expect(findMonsterActors([goblinA, goblinB], 'goblin')).toEqual([goblinA, goblinB])
+      expect(isSameMonster(goblinA, goblinB)).toBe(true)
+      expect(isSameMonster(goblinA, actor('Ogre', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
     })
   })
 

@@ -35,6 +35,7 @@ test.describe.serial('token groups', () => {
       hiddenMobList: {},
       hiddenChangedMob: false,
       hiddenMobName: '',
+      splitMobsByWeapons: true,
     })
     tokens = (await placeTokens(gm, 'Skeleton', 3, { row: 0 })).sort()
     ;[target] = await placeTokens(gm, 'Archmage', 1, { row: 2 })
@@ -73,6 +74,24 @@ test.describe.serial('token groups', () => {
     await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(1)
     const names = await dialog.locator('input.useWeapon, input.numAttack').evaluateAll(inputs => inputs.map(i => i.name))
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  test('with splitMobsByWeapons off, the tokens are one monster with every weapon', async ({ gm }) => {
+    await setModuleSettings(gm, { splitMobsByWeapons: false })
+    try {
+      await selectTokens(gm, tokens)
+      const dialog = await openMobDialog(gm)
+      expect(await monsterAmounts(gm)).toEqual({ [skeleton]: 3 })
+      await expect(dialog.locator(`input[name="weapons.${longsword}.use"]`)).toHaveCount(1)
+      await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(1)
+      expect(await gm.evaluate(({ longsword, blade }) => {
+        const { availableAttacks } = foundry.applications.instances.get('mob-attack-tool-dialog').mat
+        return [availableAttacks[longsword], availableAttacks[blade]]
+      }, { longsword, blade })).toEqual([3, 1])
+    }
+    finally {
+      await setModuleSettings(gm, { splitMobsByWeapons: true })
+    }
   })
 
   test('a group\'s sheet link opens its token\'s actor', async ({ gm }) => {

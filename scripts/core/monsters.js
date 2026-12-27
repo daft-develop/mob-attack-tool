@@ -1,3 +1,4 @@
+import { moduleName } from '../constants.js'
 import { getAttackBonus, getAttackData, getRangeText, isMobAttackItem } from './attack.js'
 import { getDamageFormulaAndType } from './damage.js'
 
@@ -19,11 +20,13 @@ export function findWeaponMonster(monsters, weaponKey) {
  * Unlinked tokens of one world actor all have its id, even when token-local
  * changes give them different items, so actors are grouped by id and by what
  * the dialog shows of their attack items. The first group of an actor id is
- * keyed by the id; later ones by the id and their number, e.g. 'abc~2'
+ * keyed by the id; later ones by the id and their number, e.g. 'abc~2'. With
+ * the splitMobsByWeapons setting off, actors are grouped by id alone
  * @param {Actor5e[]} actorList - the dialog's actors
  * @returns {string[]} one monster key per actor, in actorList order
  */
 export function getMonsterKeys(actorList) {
+  if (!splitsMobsByWeapons()) return actorList.map(actor => actor.id)
   const signaturesById = new Map()
   const signatures = new Map()
   return actorList.map((actor) => {
@@ -34,6 +37,14 @@ export function getMonsterKeys(actorList) {
     if (index === -1) index = known.push(signatures.get(actor)) - 1
     return index === 0 ? actor.id : `${actor.id}~${index + 1}`
   })
+}
+
+/**
+ * Whether the dialog splits tokens of one actor by their attack items
+ * @returns {boolean} the splitMobsByWeapons setting
+ */
+function splitsMobsByWeapons() {
+  return game.settings.get(moduleName, 'splitMobsByWeapons')
 }
 
 /**
@@ -75,12 +86,13 @@ export function findMonsterActors(actorList, monsterKey) {
 }
 
 /**
- * Whether two actors belong to the same monster: the same actor id and the same
- * attack items, e.g. a saved mob's world actor and an unchanged unlinked token
+ * Whether two actors belong to the same monster: the same actor id and, unless
+ * the splitMobsByWeapons setting is off, the same attack items, e.g. a saved
+ * mob's world actor and an unchanged unlinked token
  * @param {Actor5e} actor - an actor
  * @param {Actor5e} other - another actor
  * @returns {boolean} true when the dialog groups them as one monster
  */
 export function isSameMonster(actor, other) {
-  return actor.id === other.id && getAttackSignature(actor) === getAttackSignature(other)
+  return actor.id === other.id && (!splitsMobsByWeapons() || getAttackSignature(actor) === getAttackSignature(other))
 }

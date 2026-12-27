@@ -12,6 +12,7 @@ beforeEach(() => {
     'mob-attack-tool.hiddenMobList': { Goblins: { mobName: 'Goblins', numSelected: 2 } },
     'mob-attack-tool.showMultiattackDescription': false,
     'mob-attack-tool.autoDetectMultiattacks': 0,
+    'mob-attack-tool.splitMobsByWeapons': true,
     'mob-attack-tool.askRollType': false,
   }
   game.settings = { get: (scope, key) => settings[`${scope}.${key}`], set: vi.fn() }

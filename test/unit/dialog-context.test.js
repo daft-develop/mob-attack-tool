@@ -37,6 +37,14 @@ describe('getMobActors', () => {
     expect(getMobActors(mob, getActor, id => tokenActors[id])).toEqual([tokenGoblin, tokenGoblin, goblin, goblin, goblin])
   })
 
+  // a monster grouped by actor id alone can have tokens with different items
+  it('uses each saved token\'s actor in turn, then the first for the rest', () => {
+    const [first, second] = [{ id: 'goblin', n: 1 }, { id: 'goblin', n: 2 }]
+    const tokenActors = { t1: first, t2: second }
+    const mob = { monsters: [{ id: 'goblin', actorId: 'goblin', tokenIds: ['t1', 't2'], amount: 3 }] }
+    expect(getMobActors(mob, getActor, id => tokenActors[id])).toEqual([first, second, first])
+  })
+
   it('looks actors up in game.actors by default', () => {
     globalThis.game.actors = { get: id => actors[id] }
     expect(getMobActors({ monsters: [{ id: 'ogre', amount: 1 }] })).toEqual([ogre])
