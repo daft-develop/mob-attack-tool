@@ -10,8 +10,8 @@ import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 /**
  * Prepare monster data for the mob attack dialog
  * @param {Actor5e[]} actorList - the dialog's actors, one per token
- * @param {boolean} keepCheckboxes - Whether to preserve existing checkbox states
- * @param {object} oldMonsters - Previous monster data for checkbox preservation
+ * @param {boolean} keepCheckboxes - Whether to keep the weapons' previous checkboxes and attack counts
+ * @param {object} oldMonsters - Previous monster data, for the kept checkboxes and counts
  * @returns {Promise<[object, object, object]>} Tuple of [monsters, weapons, availableAttacks]
  */
 export async function prepareMonsters(actorList, keepCheckboxes = false, oldMonsters = {}) {
@@ -79,11 +79,15 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
       // '' when the actor doesn't have multi or extra attack; the template hides it when empty
       monster.multiattackDesc = await getMultiattackDesc(actor)
     }
-    // The monster's previous entry, for its kept checkboxes: the one with a token of
-    // this group, since a group's key changes when an earlier group of its actor id
-    // goes (e.g. 'abc~2' becomes 'abc'), else the one with the same key
+    // The monster's previous entry, for its kept checkboxes and counts: the one with a
+    // token of this group, or for a group without tokens (world actors) the one of its
+    // actor without tokens, since a group's key changes when an earlier group of its
+    // actor id goes (e.g. 'abc~2' becomes 'abc'). Else the one with the same key, unless
+    // that one has tokens and this group has none: it is another group
+    const hasNoTokens = old => !old?.tokenIds?.length
     const oldMonster = Object.values(oldMonsters)
-      .find(old => old.actorId === actor.id && old.tokenIds?.some(id => tokenIds.has(id))) ?? oldMonsters[monsterKey]
+      .find(old => old.actorId === actor.id && (tokenIds.size ? old.tokenIds?.some(id => tokenIds.has(id)) : hasNoTokens(old)))
+      ?? (tokenIds.size || hasNoTokens(oldMonsters[monsterKey]) ? oldMonsters[monsterKey] : undefined)
 
     // the monster's weapons by weapon key
     const actorWeapons = {}
@@ -117,13 +121,17 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         const [numAttack, preChecked] = detected[weaponKey]
         // the weapon's key can change too ('abc-long' becomes 'long' when the other
         // group with that item goes), so look for its item; a new monster or weapon
-        // has no previous checkbox
-        const oldCheckbox = (oldMonster?.weapons[key] ?? Object.values(oldMonster?.weapons ?? {})
-          .find(old => old.itemId === weaponData.id && old.isVersatile === isVersatile))?.useButtonValue
+        // has no previous entry
+        const oldEntry = keepCheckboxes
+          ? oldMonster?.weapons[key] ?? Object.values(oldMonster?.weapons ?? {})
+            .find(old => old.itemId === weaponData.id && old.isVersatile === isVersatile)
+          : undefined
+        const oldCheckbox = oldEntry?.useButtonValue
         monster.weapons[key] = {
           // the entry's own key: its form fields are weapons.<key>.numAttack and .use
           key,
-          numAttack,
+          // the count the user gave it, else the detected one
+          numAttack: oldEntry?.numAttack ?? numAttack,
           weaponActorName: weaponData.actor.name,
           weaponId: weaponKey,
           itemId: weaponData.id,
@@ -134,7 +142,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           weaponAttackBonusText,
           weaponRange,
           weaponDamageText: getDamageText(damageData),
-          useButtonValue: (keepCheckboxes && oldCheckbox !== undefined) ? oldCheckbox : (preChecked && !isVersatile) ? `checked` : ``,
+          useButtonValue: oldCheckbox !== undefined ? oldCheckbox : (preChecked && !isVersatile) ? `checked` : ``,
           averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponKey],
         }
       }

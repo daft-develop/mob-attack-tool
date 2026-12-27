@@ -163,6 +163,16 @@ describe('prepareMonsters token groups', () => {
       expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
       expect(kept.goblin.weapons.handaxe.useButtonValue).toBe('checked')
     })
+
+    // a world actor group, e.g. a saved mob's group whose tokens were deleted, has no
+    // tokens to find its previous entry by; the old 'goblin' is the token group's
+    it('when an earlier token group goes, for a group without tokens', async () => {
+      const [b, world] = [goblinB(), actor('Goblin', [weapon('Longsword', '1d8')])]
+      const [monsters] = await prepareMonsters([b, world])
+      monsters['goblin~2'].weapons['goblin~2-longsword'].useButtonValue = ''
+      const [kept] = await prepareMonsters([world], true, monsters)
+      expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
+    })
   })
 
   describe('with splitMobsByWeapons off', () => {

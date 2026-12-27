@@ -484,6 +484,14 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(monsters.troll.weapons.claw.useButtonValue).toBe('checked')
   })
 
+  // e.g. when a monster's count changes; an emptied count goes back to the detected one
+  it('keeps the previous attack counts when asked to', async () => {
+    const oldMonsters = { troll: { weapons: { bite: { useButtonValue: 'checked', numAttack: 3 }, claw: { useButtonValue: '', numAttack: null } } } }
+    expect((await prepareMonsters([troll()], true, oldMonsters))[0].troll.weapons.bite.numAttack).toBe(3)
+    expect((await prepareMonsters([troll()], true, oldMonsters))[0].troll.weapons.claw.numAttack).toBe(2)
+    expect((await prepareMonsters([troll()], false, oldMonsters))[0].troll.weapons.bite.numAttack).toBe(1)
+  })
+
   it('adds an unchecked versatile entry, and averages extra damage parts and flat bonuses', async () => {
     const knight = actor('Knight', [
       feature('Multiattack', 'The knight makes two longsword attacks.'),
