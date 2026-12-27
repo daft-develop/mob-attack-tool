@@ -38,7 +38,8 @@ import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 // https://creativecommons.org/licenses/by/4.0/legalcode.
 
 // Stand-in for Foundry's Roll, for 'NdM + K' formulas: alter() multiplies then adds
-// dice (and multiplies numbers, with multiplyNumeric), evaluate() totals the maximum.
+// dice (and multiplies numbers, with multiplyNumeric), evaluate() totals the maximum,
+// evaluateSync() the minimum or maximum.
 // Checked against Foundry 13.351 and 14.371: a multiplier of 0 zeroes the dice before adding
 // (cantrip damage relies on this), and multiplyNumeric defaults to false.
 class Roll {
@@ -63,6 +64,12 @@ class Roll {
 
   async evaluate() {
     this.total = this.terms.reduce((sum, term) => sum + term.number * (term.faces ?? 1), 0)
+    return this
+  }
+
+  // minimize rolls 1 on every die, maximize rolls each die's face count
+  evaluateSync({ minimize = false } = {}) {
+    this.total = this.terms.reduce((sum, term) => sum + term.number * (minimize ? 1 : (term.faces ?? 1)), 0)
     return this
   }
 }

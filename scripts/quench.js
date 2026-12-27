@@ -1,5 +1,6 @@
 import { getAttackBonus, getDamageFormulaAndType, getAttackData, simplifyFormula } from './utils.js'
 import { systemEqualOrNewerThan, foundryEqualOrNewerThan } from './versions.js'
+import { getAverageDamage } from './core/damage.js'
 
 /**
  * The scene's tokens, without Multilevel Tokens clones, which some test
@@ -450,6 +451,16 @@ export function registerQuenchBatches(quench) {
           expect(simplifyFormula('1d6 + 4 + 1d4 + -3'), 'simplify + 4 + 1d4 + -3').to.equal('1d6 + 1d4 + 1')
           expect(simplifyFormula('2 + 1d6 + (2 + -3)'), 'simplify with brackets').to.equal('1d6 + 1')
           expect(simplifyFormula('2[ice] + 1d4[fire] + 1d6[ice]'), 'simplify with flavor').to.equal('1d4[fire] + 1d6[ice] + 2[ice]')
+        })
+      })
+
+      describe('Average Damage', function () {
+        it('should apply signs and brackets between terms', function () {
+          expect(getAverageDamage(['1d8 + 2']), '1d8 + 2').to.equal(7)
+          expect(getAverageDamage(['1d8 - 1']), '1d8 - 1').to.equal(4)
+          expect(getAverageDamage(['2d6', '1d4']), 'two formulas').to.equal(10)
+          expect(getAverageDamage(['(1d4 + 2) * 2']), 'brackets').to.equal(9)
+          expect(getAverageDamage(['1d6[fire] + 3[fire]']), 'flavor').to.equal(7)
         })
       })
     },
