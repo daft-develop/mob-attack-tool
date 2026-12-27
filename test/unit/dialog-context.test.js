@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { escapeHTML, findMonsterActor, findWeaponEntries, getMobActors, getUserMobNames, stepMobName } from '../../scripts/ui/dialog/dialog-context.js'
+import { escapeHTML, getMobActors, getUserMobNames, stepMobName } from '../../scripts/ui/dialog/dialog-context.js'
 
 const goblin = { id: 'goblin' }
 const ogre = { id: 'ogre' }
@@ -22,6 +22,21 @@ describe('getMobActors', () => {
     expect(getMobActors({ monsters: [] }, getActor)).toEqual([])
   })
 
+  it('uses the actor of a monster\'s first saved token still on the scene', () => {
+    const tokenGoblin = { id: 'goblin', token: true }
+    const tokenActors = { t1: tokenGoblin, t2: ogre }
+    const mob = { monsters: [
+      // the first token is gone, the second is on the scene
+      { id: 'goblin~2', actorId: 'goblin', tokenIds: ['gone', 't1'], amount: 2 },
+      { id: 'goblin', actorId: 'goblin', tokenIds: ['gone'], amount: 1 },
+      // a token whose actor is now another one
+      { id: 'goblin', actorId: 'goblin', tokenIds: ['t2'], amount: 1 },
+      // world actors have no tokens
+      { id: 'goblin', actorId: 'goblin', tokenIds: [], amount: 1 },
+    ] }
+    expect(getMobActors(mob, getActor, id => tokenActors[id])).toEqual([tokenGoblin, tokenGoblin, goblin, goblin, goblin])
+  })
+
   it('looks actors up in game.actors by default', () => {
     globalThis.game.actors = { get: id => actors[id] }
     expect(getMobActors({ monsters: [{ id: 'ogre', amount: 1 }] })).toEqual([ogre])
@@ -42,39 +57,6 @@ describe('escapeHTML', () => {
 
   it('leaves plain text unchanged', () => {
     expect(escapeHTML('Scimitar Mob Attack of 4 Goblins')).toBe('Scimitar Mob Attack of 4 Goblins')
-  })
-})
-
-describe('findWeaponEntries', () => {
-  const monsters = () => ({
-    goblin: { weapons: { 'abc123': { numAttack: 1 }, 'abc123 (Versatile)': { numAttack: 1 } } },
-    hobgoblin: { weapons: { abc123: { numAttack: 2 }, xyz789: { numAttack: 1 } } },
-  })
-
-  it('finds a weapon by its form field id', () => {
-    const data = monsters()
-    expect(findWeaponEntries(data, 'xyz789')).toEqual([data.hobgoblin.weapons.xyz789])
-  })
-
-  it('matches the versatile entry by its dashed form field id', () => {
-    const data = monsters()
-    expect(findWeaponEntries(data, 'abc123-(Versatile)')).toEqual([data.goblin.weapons['abc123 (Versatile)']])
-  })
-
-  it('returns the first match in every monster that has the item id', () => {
-    const data = monsters()
-    expect(findWeaponEntries(data, 'abc123')).toEqual([data.goblin.weapons.abc123, data.hobgoblin.weapons.abc123])
-  })
-
-  it('returns the entries themselves, so updates apply to the dialog data', () => {
-    const data = monsters()
-    for (const weapon of findWeaponEntries(data, 'abc123')) weapon.numAttack = 5
-    expect(data.goblin.weapons.abc123.numAttack).toBe(5)
-    expect(data.hobgoblin.weapons.abc123.numAttack).toBe(5)
-  })
-
-  it('returns nothing for an unknown id', () => {
-    expect(findWeaponEntries(monsters(), 'nope')).toEqual([])
   })
 })
 
@@ -110,23 +92,6 @@ describe('stepMobName', () => {
   it('returns undefined when there are no saved mobs', () => {
     expect(stepMobName([], 'Unsaved mob', 0, 1)).toBeUndefined()
     expect(stepMobName([], 'Unsaved mob', 0, -1)).toBeUndefined()
-  })
-})
-
-describe('findMonsterActor', () => {
-  const worldActors = new Map([['goblin', { id: 'goblin', world: true }]])
-
-  it('prefers the actor already in the mob, e.g. an unlinked token actor', () => {
-    const tokenGoblin = { id: 'goblin', world: false }
-    expect(findMonsterActor([ogre, tokenGoblin], 'goblin', worldActors)).toBe(tokenGoblin)
-  })
-
-  it('falls back to the world actor', () => {
-    expect(findMonsterActor([ogre], 'goblin', worldActors)).toEqual({ id: 'goblin', world: true })
-  })
-
-  it('is undefined when the actor no longer exists', () => {
-    expect(findMonsterActor([ogre], 'troll', worldActors)).toBeUndefined()
   })
 })
 

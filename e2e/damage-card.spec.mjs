@@ -67,8 +67,8 @@ async function attackThreeTimes(gm, { attacker, target }, d20s) {
   await useOnlyWeapons(dialog, [weapon])
   // the up arrow re-renders the dialog, so wait for each new count before going on
   // (typing into the input loses the next click to a re-render)
-  const numAttacks = dialog.locator(`input[name="numAttacks${weapon}"]`)
-  const increase = dialog.locator(`.mat-num-group:has(input[name="numAttacks${weapon}"]) [data-action="increaseNumAttack"]`)
+  const numAttacks = dialog.locator(`input[name="weapons.${weapon}.numAttack"]`)
+  const increase = dialog.locator(`.mat-num-group:has(input[name="weapons.${weapon}.numAttack"]) [data-action="increaseNumAttack"]`)
   for (const count of ['2', '3']) {
     await increase.click()
     await expect(numAttacks).toHaveValue(count)

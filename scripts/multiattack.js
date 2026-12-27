@@ -212,14 +212,14 @@ export function getMultiattackFromActor(weaponData, desc) {
 }
 
 /**
- * Attack counts and pre-checks for the weapons one token adds to the dialog
+ * Attack counts and pre-checks for one monster's weapons in the dialog
  * With autoDetect 2, when the Multiattack checks none of them, the weapon with the
  * highest average damage (all damage parts, times its attacks) is checked instead
- * @param {Object<string, Item5e>} actorWeapons - the token's new weapons, by item id
- * @param {string} desc - the token's flattenMultiExtraDesc
+ * @param {Object<string, Item5e>} actorWeapons - the monster's weapons, by weapon key
+ * @param {string} desc - the monster's flattenMultiExtraDesc
  * @param {number} autoDetect - the autoDetectMultiattacks setting: 0 off, 1 counts only, 2 counts and checks
- * @param {Object<string, string[]>} damageFormulas - each weapon's normal damage formulas, by item id
- * @returns {Object<string, [number, boolean]>} item id → [number of attacks, pre-checked]
+ * @param {Object<string, string[]>} damageFormulas - each weapon's normal damage formulas, by weapon key
+ * @returns {Object<string, [number, boolean]>} weapon key → [number of attacks, pre-checked]
  */
 export function detectMultiattacks(actorWeapons, desc, autoDetect, damageFormulas) {
   const detected = {}

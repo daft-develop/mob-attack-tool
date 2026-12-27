@@ -121,13 +121,16 @@ export function getSelectedTokenIds() {
 /**
  * Find the weapon an exported mob attack macro refers to
  * Looks on the selected tokens' actors first, so items added or renamed on
- * an unlinked token are found, then falls back to the world actor
- * @param {{actorID: string, weaponName: string}} locator - a weaponLocators entry from the macro
+ * an unlinked token are found: the token the macro was exported from, when
+ * it's selected, then the others. Falls back to the world actor
+ * @param {{actorID: string, weaponName: string, tokenId?: string}} locator - a weaponLocators entry from the macro
  * @param {Token5e[]} [tokens] - tokens to search, the selected tokens by default
  * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
  * @returns {Item5e|undefined} the weapon, or undefined if no actor has it
  */
 export function findLocatedWeapon(locator, tokens = getSelectedTokens(), worldActors = game.actors) {
+  const exportedFrom = tokens.find(token => locator.tokenId && token.id === locator.tokenId)
+  if (exportedFrom) tokens = [exportedFrom, ...tokens]
   for (const token of tokens) {
     if (token.actor?.id !== locator.actorID) continue
     const weapon = token.actor.items.getName(locator.weaponName)

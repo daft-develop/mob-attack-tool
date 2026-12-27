@@ -79,6 +79,14 @@ describe('findLocatedWeapon', () => {
     expect(weapon).toBe(tokenGoblin.items.getName('Scimitar'))
   })
 
+  it('prefers the selected token the macro was exported from, e.g. a token group with an edited item', () => {
+    const goblinA = actorWith('goblin', 'Scimitar')
+    const goblinB = { ...actorWith('goblin', 'Scimitar'), items: { getName: name => ({ id: 'edited', name }) } }
+    const tokens = [{ id: 'a', actor: goblinA }, { id: 'b', actor: goblinB }]
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', tokenId: 'b' }, tokens, worldActors([])).id).toBe('edited')
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', tokenId: 'gone' }, tokens, worldActors([])).id).toBe('goblin-Scimitar')
+  })
+
   it('ignores selected tokens of other actors', () => {
     const weapon = findLocatedWeapon({ actorID: 'goblin', weaponName: 'Club' }, [{ actor: actorWith('ogre', 'Club') }], worldActors([actorWith('goblin', 'Club')]))
     expect(weapon.id).toBe('goblin-Club')

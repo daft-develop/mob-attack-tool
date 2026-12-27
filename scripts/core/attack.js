@@ -83,3 +83,16 @@ export function getAttackBonus(actorItem) {
   const modifierString = String(attackData?.labels?.modifier ?? 0).replaceAll(' ', '')
   return parseInt(modifierString)
 }
+
+/**
+ * A weapon's range as the dialog shows it, e.g. '20/60 ft.', 'Touch' or '-'
+ * @param {object} range - the attack activity's range
+ * @returns {string} the range text
+ */
+export function getRangeText(range) {
+  if (range.long > 0) return `${range.value}/${range.long} ${range.units}.`
+  if (range.value > 0) return `${range.value} ${range.units}.`
+  if (range.units === 'touch') return 'Touch'
+  if (range.units === 'self') return 'Self'
+  return '-'
+}

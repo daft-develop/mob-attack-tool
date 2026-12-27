@@ -1,14 +1,15 @@
 // Builds the mob attack dialog's template data and reads its form back.
 // "Context" as in ApplicationV2's _prepareContext.
 import { moduleName } from '../../constants.js'
-import { getAttackData, getAttackBonus, isMobAttackItem } from '../../core/attack.js'
+import { getAttackData, getAttackBonus, getRangeText, isMobAttackItem } from '../../core/attack.js'
 import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
+import { getMonsterKeys } from '../../core/monsters.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
 import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 
 /**
  * Prepare monster data for the mob attack dialog
- * @param {Array<Item5e>} actorList - List of actor objects
+ * @param {Actor5e[]} actorList - the dialog's actors, one per token
  * @param {boolean} keepCheckboxes - Whether to preserve existing checkbox states
  * @param {object} oldMonsters - Previous monster data for checkbox preservation
  * @returns {Promise<[object, object, object]>} Tuple of [monsters, weapons, availableAttacks]
@@ -17,7 +18,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   const autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
   const showMultiattackDescription = game.settings.get(moduleName, 'showMultiattackDescription')
   const monsters = {}
-  // every attack item in the dialog by item id, and how many of the actors have it
+  // every attack item in the dialog by weapon key, and how many of the actors have it
   const weapons = {}
   const availableAttacks = {}
 
@@ -32,102 +33,107 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     return descriptions.get(actor)
   }
 
-  const firstActors = new Map()
-  for (const actor of actorList) {
-    if (!monsters[actor.id]) {
-      firstActors.set(actor.id, actor)
-      monsters[actor.id] = {
-        id: actor.id,
-        amount: 0,
-        actorId: actor.id,
-        actorImg: actor.img,
-        actorNameImg: actor.name.replace(' ', '-'),
-        actorName: actor.name,
-        weapons: {},
-        optionVisible: true,
-      }
+  // one monster per actor id and set of attack items (see getMonsterKeys): its first
+  // actor stands for all of them, since they have the same attack items
+  const monsterKeys = getMonsterKeys(actorList)
+  const groups = new Map()
+  actorList.forEach((actor, i) => {
+    const group = groups.get(monsterKeys[i]) ?? { actor, amount: 0, tokenIds: new Set() }
+    group.amount += 1
+    if (actor.isToken) group.tokenIds.add(actor.token.id)
+    groups.set(monsterKeys[i], group)
+  })
+
+  // An item id on more than one monster, e.g. tokens of one actor with different
+  // items, or actors made from the same compendium entry, is keyed by monster and
+  // item id; any other weapon by its item id, as before
+  const monstersPerItem = {}
+  for (const { actor } of groups.values()) {
+    for (const item of actor.items.contents.filter(isMobAttackItem)) {
+      monstersPerItem[item.id] = (monstersPerItem[item.id] ?? 0) + 1
     }
-    monsters[actor.id].amount += 1
   }
-  for (const [actorId, actor] of firstActors) {
-    const monster = monsters[actorId]
-    monster.actorAmount = `${monster.amount}x`
+
+  for (const [monsterKey, { actor, amount, tokenIds }] of groups) {
+    const monster = monsters[monsterKey] = {
+      id: monsterKey,
+      amount,
+      actorId: actor.id,
+      // the group's unlinked tokens; none for world actors
+      tokenIds: [...tokenIds],
+      actorImg: actor.img,
+      actorNameImg: actor.name.replace(' ', '-'),
+      actorName: actor.name,
+      weapons: {},
+      optionVisible: true,
+      actorAmount: `${amount}x`,
+    }
     if (showMultiattackDescription) {
       // '' when the actor doesn't have multi or extra attack; the template hides it when empty
       monster.multiattackDesc = await getMultiattackDesc(actor)
     }
-  }
+    // The monster's previous entry, for its kept checkboxes: the one with a token of
+    // this group, since a group's key changes when an earlier group of its actor id
+    // goes (e.g. 'abc~2' becomes 'abc'), else the one with the same key
+    const oldMonster = Object.values(oldMonsters)
+      .find(old => old.actorId === actor.id && old.tokenIds?.some(id => tokenIds.has(id))) ?? oldMonsters[monsterKey]
 
-  // weapons are collected per token: a token's entry only adds the weapons that
-  // earlier tokens didn't
-  for (const actor of actorList) {
+    // the monster's weapons by weapon key
     const actorWeapons = {}
-    for (const item of actor.items.contents) {
-      if (isMobAttackItem(item)) {
-        if (weapons[item.id]?.id === item.id) {
-          availableAttacks[item.id] += 1
-        }
-        else {
-          weapons[item.id] = item
-          availableAttacks[item.id] = 1
-          actorWeapons[item.id] = item
-        }
-      }
+    for (const item of actor.items.contents.filter(isMobAttackItem)) {
+      const weaponKey = monstersPerItem[item.id] > 1 ? `${monsterKey}-${item.id}` : item.id
+      weapons[weaponKey] = item
+      availableAttacks[weaponKey] = amount
+      actorWeapons[weaponKey] = item
     }
     // each weapon's normal damage, from getDamageFormulaAndType
     const damage = {}
     const averageDamage = {}
-    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
-      damage[weaponID] = getDamageFormulaAndType(weaponData, false)
-      averageDamage[weaponID] = getAverageDamage(damage[weaponID][0])
+    for (const [weaponKey, weaponData] of Object.entries(actorWeapons)) {
+      damage[weaponKey] = getDamageFormulaAndType(weaponData, false)
+      averageDamage[weaponKey] = getAverageDamage(damage[weaponKey][0])
     }
     // only flatten the description when the parser reads it
     const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
-    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
+    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponKey, damageData]) => [weaponKey, damageData[0]]))
     const detected = detectMultiattacks(actorWeapons, desc, autoDetect, formulas)
 
-    for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
+    for (const [weaponKey, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)
       const weaponRange = getRangeText(attackData.range)
       const weaponAttackBonusText = getTextFromAttackBonus(getAttackBonus(weaponData))
       for (const isVersatile of attackData.damage.versatile != '' ? [false, true] : [false]) {
         const suffix = isVersatile ? ` (${game.i18n.localize('Versatile')})` : ''
-        const key = weaponID + suffix
-        const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponID]
+        const key = weaponKey + suffix
+        const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponKey]
         // the versatile entry shares the weapon's count and is never pre-checked
-        const [numAttack, preChecked] = detected[weaponID]
-        monsters[actor.id].weapons[key] = {
-          numAttacksName: `numAttacks${key.replace(' ', '-')}`,
+        const [numAttack, preChecked] = detected[weaponKey]
+        // the weapon's key can change too ('abc-long' becomes 'long' when the other
+        // group with that item goes), so look for its item; a new monster or weapon
+        // has no previous checkbox
+        const oldCheckbox = (oldMonster?.weapons[key] ?? Object.values(oldMonster?.weapons ?? {})
+          .find(old => old.itemId === weaponData.id && old.isVersatile === isVersatile))?.useButtonValue
+        monster.weapons[key] = {
+          // the entry's own key: its form fields are weapons.<key>.numAttack and .use
+          key,
           numAttack,
           weaponActorName: weaponData.actor.name,
-          weaponId: weaponData.id,
+          weaponId: weaponKey,
+          itemId: weaponData.id,
+          isVersatile,
           weaponImg: weaponData.img,
           weaponNameImg: weaponData.name.replace(' ', '-'),
           weaponName: weaponData.name + suffix,
           weaponAttackBonusText,
           weaponRange,
           weaponDamageText: getDamageText(damageData),
-          useButtonName: `use${key.replace(' ', '-')}`,
-          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][key].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
-          averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponID],
+          useButtonValue: (keepCheckboxes && oldCheckbox !== undefined) ? oldCheckbox : (preChecked && !isVersatile) ? `checked` : ``,
+          averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponKey],
         }
       }
     }
   }
   return [monsters, weapons, availableAttacks]
-}
-
-/**
- * A weapon's range as the dialog shows it, e.g. '20/60 ft.', 'Touch' or '-'
- * @param {object} range - the attack activity's range
- * @returns {string} the range text
- */
-function getRangeText(range) {
-  if (range.long > 0) return `${range.value}/${range.long} ${range.units}.`
-  if (range.value > 0) return `${range.value} ${range.units}.`
-  if (range.units === 'touch') return 'Touch'
-  if (range.units === 'self') return 'Self'
-  return '-'
 }
 
 /**
@@ -140,19 +146,24 @@ function getDamageText([formulas, types]) {
 }
 
 /**
- * Prepare mob attack data from the dialog HTML
- * @param {JQuery<HTMLElement>} html - The dialog HTML element
+ * Prepare mob attack data from the dialog's data
+ * The weapons to use and their number of attacks come from the monsters' weapon
+ * entries, which the dialog keeps in step with its form
  * @param {Array<string>} selectedTokenIds - Selected token IDs
  * @param {object} weapons - Weapons map
  * @param {object} availableAttacks - Available attack counts
  * @param {Array<object>} targets - Target data
  * @param {number} targetAC - Target AC
  * @param {number} numSelected - Number of selected tokens
- * @param {object} monsters - Monster data
+ * @param {object} monsters - the dialog's monster data, from prepareMonsters
  * @param {Actor5e[]} [actorList] - the dialog's actors, used when a saved mob is loaded
+ * @param {'advantage'|'normal'|'disadvantage'} [rollType] - the dialog's roll type, used with the askRollType setting
  * @returns {Promise<object>} Mob attack data bundle
  */
-export async function prepareMobAttack(html, selectedTokenIds, weapons, availableAttacks, targets, targetAC, numSelected, monsters, actorList = []) {
+export async function prepareMobAttack(selectedTokenIds, weapons, availableAttacks, targets, targetAC, numSelected, monsters, actorList = [], rollType = 'normal') {
+  // the dialog's weapon entries by weapon key (keys are unique across monsters), read
+  // before a loaded saved mob's monsters are prepared again with default checkboxes
+  const weaponEntries = Object.assign({}, ...Object.values(monsters).map(monster => monster.weapons))
   let mobList = game.settings.get(moduleName, 'hiddenMobList')
   if (game.settings.get(moduleName, 'hiddenChangedMob')) {
     let mobName = game.settings.get(moduleName, 'hiddenMobName')
@@ -164,43 +175,29 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
 
   let attacks = {}
   let weaponLocators = []
-  let numAttacksMultiplier
-  let isVersatile
-  for (let [weaponID, weaponData] of Object.entries(weapons)) {
-    isVersatile = getAttackData(weaponData).damage.versatile != ''
-    weaponID += ((isVersatile) ? ` (${game.i18n.localize('Versatile')})` : ``)
-
-    if (html.find(`input[name="use` + weaponData.id.replace(' ', '-') + `"]`)[0].checked) {
-      attacks[weaponData.id] = []
+  // weapons are keyed by weapon key (see prepareMonsters); a versatile weapon has a
+  // second entry, its key with ' (Versatile)', and the targets' entries use the weapon key
+  for (const [weaponKey, weaponData] of Object.entries(weapons)) {
+    const isVersatile = getAttackData(weaponData).damage.versatile != ''
+    const keys = isVersatile ? [weaponKey, `${weaponKey} (${game.i18n.localize('Versatile')})`] : [weaponKey]
+    for (const key of keys) {
+      if (weaponEntries[key]?.useButtonValue !== 'checked') continue
+      attacks[key] = []
       for (let target of targets) {
-        if (target.weapons.filter(w => w.weaponId === weaponData.id).length > 0) {
-          attacks[weaponData.id].push({ targetId: target.targetId, targetNumAttacks: target.weapons.filter(w => w.weaponId === weaponData.id).length })
+        const targetNumAttacks = target.weapons.filter(w => w.weaponId === weaponKey).length
+        if (targetNumAttacks > 0) {
+          attacks[key].push({ targetId: target.targetId, targetNumAttacks })
         }
       }
       if (targets.length === 0) {
-        numAttacksMultiplier = parseInt(html.find(`input[name="numAttacks${weaponData.id.replace(' ', '-')}"]`)[0].value)
+        let numAttacksMultiplier = parseInt(weaponEntries[key].numAttack)
         if (Number.isNaN(numAttacksMultiplier)) {
           numAttacksMultiplier = 0
         }
-        attacks[weaponData.id].push({ targetId: null, targetNumAttacks: availableAttacks[weaponData.id] * numAttacksMultiplier })
+        attacks[key].push({ targetId: null, targetNumAttacks: availableAttacks[weaponKey] * numAttacksMultiplier })
       }
-      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: weaponData.id })
-    }
-    if (html.find(`input[name="use` + weaponID.replace(' ', '-') + `"]`)[0].checked) {
-      attacks[weaponID] = []
-      for (let target of targets) {
-        if (target.weapons.filter(w => w.weaponId === weaponData.id).length > 0) {
-          attacks[weaponID].push({ targetId: target.targetId, targetNumAttacks: target.weapons.filter(w => w.weaponId === weaponData.id).length })
-        }
-      }
-      if (targets.length === 0) {
-        numAttacksMultiplier = parseInt(html.find(`input[name="numAttacks${weaponID.replace(' ', '-')}"]`)[0].value)
-        if (Number.isNaN(numAttacksMultiplier)) {
-          numAttacksMultiplier = 0
-        }
-        attacks[weaponID].push({ targetId: null, targetNumAttacks: availableAttacks[weaponData.id] * numAttacksMultiplier })
-      }
-      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: weaponID })
+      // tokenId (left out for world actors) finds this token group's weapon when the macro runs
+      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: key, tokenId: weaponData.actor.isToken ? weaponData.actor.token.id : undefined })
     }
   }
   let withAdvantage = false
@@ -209,12 +206,12 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
   let rollTypeMessage = ``
   if (game.settings.get(moduleName, 'askRollType')) {
     let rtValue = Math.floor(game.settings.get(moduleName, 'rollTypeValue'))
-    if (html.find('[name=rollType]')[0].value === 'advantage') {
+    if (rollType === 'advantage') {
       rollTypeValue = rtValue
       withAdvantage = true
       rollTypeMessage = ` + ${rtValue} [adv]`
     }
-    else if (html.find('[name=rollType]')[0].value === 'disadvantage') {
+    else if (rollType === 'disadvantage') {
       rollTypeValue = -1 * rtValue
       withDisadvantage = true
       rollTypeMessage = ` - ${rtValue} [disadv]`
@@ -242,16 +239,23 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
 
 /**
  * Expand a saved mob into its list of actors, one entry per monster
- * Actors that no longer exist are skipped, so a saved mob containing a
- * deleted actor doesn't break prepareMonsters
+ * A monster's saved tokens give its actor, with their token-local items: the
+ * first one still on the scene with the monster's actor. Otherwise the world
+ * actor is used. Monsters saved
+ * before tokens were recorded are keyed by actor id. Actors that no longer
+ * exist are skipped, so a saved mob containing a deleted actor doesn't break
+ * prepareMonsters
  * @param {object} mobData - a saved mob from the hiddenMobList setting
  * @param {function(string): (Actor5e|undefined)} [getActor] - actor lookup by id
+ * @param {function(string): (Actor5e|undefined)} [getTokenActor] - actor lookup by token id
  * @returns {Actor5e[]} the mob's actors
  */
-export function getMobActors(mobData, getActor = id => game.actors.get(id)) {
+export function getMobActors(mobData, getActor = id => game.actors.get(id), getTokenActor = id => canvas.tokens?.get(id)?.actor) {
   const actors = []
   for (const monster of mobData?.monsters ?? []) {
-    const actor = getActor(monster.id)
+    const actorId = monster.actorId ?? monster.id
+    const tokenActor = (monster.tokenIds ?? []).map(getTokenActor).find(candidate => candidate?.id === actorId)
+    const actor = tokenActor ?? getActor(actorId)
     if (!actor) continue
     for (let i = 0; i < monster.amount; i++) {
       actors.push(actor)
@@ -268,26 +272,6 @@ export function getMobActors(mobData, getActor = id => game.actors.get(id)) {
 export function escapeHTML(text) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }
   return String(text).replace(/[&<>"']/g, character => entities[character])
-}
-
-/**
- * Find the weapon entries in the dialog's monster data that a form field refers to
- * Form field names use the weapon key with its first space replaced by '-'.
- * Returns the first match in each monster, since the same item id can appear
- * on more than one actor
- * @param {object} monsters - monster data from prepareMonsters, keyed by actor id
- * @param {string} weaponId - weapon key as used in the form field name
- * @returns {object[]} the matching weapon entries, to read or update in place
- */
-export function findWeaponEntries(monsters, weaponId) {
-  const entries = []
-  for (const monster of Object.values(monsters)) {
-    const weaponKey = Object.keys(monster.weapons).find(key => key.replace(' ', '-') === weaponId)
-    if (weaponKey !== undefined) {
-      entries.push(monster.weapons[weaponKey])
-    }
-  }
-  return entries
 }
 
 /**
@@ -319,16 +303,4 @@ export function stepMobName(mobNames, currentName, fallbackIndex, direction) {
     index = 0
   }
   return mobNames[index]
-}
-
-/**
- * The actor to add when the dialog raises a monster's count: one already in
- * the mob (a token's actor, with that token's items), else the world actor
- * @param {Actor5e[]} actorList - the mob's actors
- * @param {string} actorId - the monster's actor id
- * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
- * @returns {Actor5e|undefined} the actor, or undefined if it no longer exists
- */
-export function findMonsterActor(actorList, actorId, worldActors = game.actors) {
-  return actorList.find(actor => actor?.id === actorId) ?? worldActors.get(actorId)
 }

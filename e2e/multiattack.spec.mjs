@@ -46,8 +46,8 @@ test.describe.serial('multiattack detection', () => {
       await selectTokens(gm, tokens)
       const dialog = await openMobDialog(gm)
 
-      await expect(dialog.locator(`input[name="numAttacks${longswordId}"]`)).toHaveValue('2')
-      await expect(dialog.locator(`input[name="use${longswordId}"]`)).toBeChecked()
+      await expect(dialog.locator(`input[name="weapons.${longswordId}.numAttack"]`)).toHaveValue('2')
+      await expect(dialog.locator(`input[name="weapons.${longswordId}.use"]`)).toBeChecked()
       // the link became its label, and &nbsp; a space
       await expect(dialog.locator('.hint p').first()).toHaveText('The skeleton makes two longsword attacks.')
       // both tokens share the actor id, so they are one monster: one enrichment, for

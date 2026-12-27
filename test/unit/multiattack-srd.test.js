@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } from '../../scripts/core/monsters.js'
 
 // Baseline for the multiattack detection in prepareMonsters (its loop over the
 // actor's weapons, getMultiattackFromActor and the damage helpers they call),
@@ -410,21 +411,85 @@ describe('prepareMonsters around multiattack detection', () => {
   })
 
   // Unlinked tokens of one world actor each have a synthetic actor with the base
-  // actor's id (checked on Foundry 13 and 14), even when their items differ. They're
-  // grouped as one monster: the second token's extra weapon joins the first's entry,
-  // and each token's pass pre-checks on its own. Here the first token's only weapon is
-  // checked as the actor's only weapon, and the second's
-  // Handaxe by the highest-damage fallback over just its new weapons. Tokens with
-  // different weapons should be separate monsters, each with one pre-check
-  it('groups same-id actors with different weapons into one monster, pre-checking per actor', async () => {
+  // actor's id (checked on Foundry 13 and 14), even when their items differ. Tokens
+  // with different attack items are separate monsters, each with its own pre-check;
+  // the Scimitar both have is keyed by monster
+  it('splits same-id actors with different weapons into one monster per set of weapons', async () => {
     const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
     const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
+    const [monsters, weapons, availableAttacks] = await prepareMonsters([goblinA, goblinB, goblinA])
+    expect(Object.keys(monsters)).toEqual(['goblin', 'goblin~2'])
+    expect(monsters.goblin).toMatchObject({ id: 'goblin', actorId: 'goblin', amount: 2 })
+    expect(monsters['goblin~2']).toMatchObject({ id: 'goblin~2', actorId: 'goblin', amount: 1, tokenIds: [] })
+    expect(monsters.goblin.weapons['goblin-scimitar'].useButtonValue).toBe('checked')
+    expect(monsters['goblin~2'].weapons['goblin~2-scimitar'].useButtonValue).toBe('checked')
+    expect(monsters['goblin~2'].weapons.handaxe.useButtonValue).toBe('')
+    expect(weapons['goblin~2-scimitar']).toBe(goblinB.items.contents[0])
+    expect(availableAttacks).toEqual({ 'goblin-scimitar': 2, 'goblin~2-scimitar': 1, 'handaxe': 1 })
+  })
+
+  it('splits same-id actors whose weapon was edited on one of them', async () => {
+    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+    const goblinB = actor('Goblin', [weapon('Scimitar', '2d6 + 2')])
+    const [monsters] = await prepareMonsters([goblinA, goblinB])
+    expect(monsters.goblin.weapons['goblin-scimitar'].weaponDamageText).toMatch(/^1d6/)
+    expect(monsters['goblin~2'].weapons['goblin~2-scimitar'].weaponDamageText).toMatch(/^2d6/)
+  })
+
+  it('keeps same-id actors with the same weapons together', async () => {
+    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+    const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
     const [monsters, , availableAttacks] = await prepareMonsters([goblinA, goblinB])
     expect(Object.keys(monsters)).toEqual(['goblin'])
-    expect(monsters.goblin.amount).toBe(2)
-    expect(monsters.goblin.weapons.scimitar.useButtonValue).toBe('checked')
-    expect(monsters.goblin.weapons.handaxe.useButtonValue).toBe('checked')
-    expect(availableAttacks).toEqual({ scimitar: 2, handaxe: 1 })
+    expect(availableAttacks).toEqual({ scimitar: 2 })
+  })
+
+  // e.g. actors made from the same compendium entry: before, only the first one listed it
+  it('lists an item id that different actors share on each of them', async () => {
+    const goblin = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+    const boss = actor('Goblin Boss', [weapon('Scimitar', '1d6 + 2')])
+    const [monsters, , availableAttacks] = await prepareMonsters([goblin, boss])
+    expect(Object.keys(monsters.goblin.weapons)).toEqual(['goblin-scimitar'])
+    expect(Object.keys(monsters['goblin-boss'].weapons)).toEqual(['goblin-boss-scimitar'])
+    expect(availableAttacks).toEqual({ 'goblin-scimitar': 1, 'goblin-boss-scimitar': 1 })
+  })
+
+  describe('keeps a token group\'s checkboxes when another group of its actor goes', () => {
+    // an unlinked token's actor
+    const tokenActor = (tokenId, items) => Object.assign(actor('Goblin', items), { isToken: true, token: { id: tokenId } })
+    const goblinA = () => tokenActor('token-a', [weapon('Longsword', '1d8')])
+    const goblinB = () => tokenActor('token-b', [weapon('Longsword', '1d8'), weapon('Handaxe', '1d6')])
+
+    it('records the group\'s tokens', async () => {
+      const [monsters] = await prepareMonsters([goblinA(), goblinB(), tokenActor('token-c', [weapon('Longsword', '1d8')])])
+      expect(monsters.goblin.tokenIds).toEqual(['token-a', 'token-c'])
+      expect(monsters['goblin~2'].tokenIds).toEqual(['token-b'])
+    })
+
+    // 'goblin-longsword' becomes 'longsword'
+    it('when the later group goes', async () => {
+      const [a, b] = [goblinA(), goblinB()]
+      const [monsters] = await prepareMonsters([a, b])
+      monsters.goblin.weapons['goblin-longsword'].useButtonValue = ''
+      const [kept] = await prepareMonsters([a], true, monsters)
+      expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
+    })
+
+    // 'goblin~2' becomes 'goblin', and its weapons are keyed by item id
+    it('when the earlier group goes', async () => {
+      const [a, b] = [goblinA(), goblinB()]
+      const [monsters] = await prepareMonsters([a, b])
+      monsters['goblin~2'].weapons['goblin~2-longsword'].useButtonValue = ''
+      monsters['goblin~2'].weapons.handaxe.useButtonValue = 'checked'
+      const [kept] = await prepareMonsters([b], true, monsters)
+      expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
+      expect(kept.goblin.weapons.handaxe.useButtonValue).toBe('checked')
+    })
+  })
+
+  it('pre-checks a weapon whose monster or key is gone from the previous checkboxes', async () => {
+    const [monsters] = await prepareMonsters([troll()], true, { ogre: { weapons: {} } })
+    expect(monsters.troll.weapons.bite.useButtonValue).toBe('checked')
   })
 
   // with nothing checked, the weapon with the highest average damage over all its damage
@@ -525,5 +590,34 @@ describe('prepareMonsters around multiattack detection', () => {
     const hunter = actor('Hunter', [weapon('Net', '1d4', { range })])
     const [monsters] = await prepareMonsters([hunter])
     expect(monsters.hunter.weapons.net.weaponRange).toBe(text)
+  })
+})
+
+describe('monster groups', () => {
+  const goblinA = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+  const goblinB = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
+
+  it('keys actors by id, then by attack items in order of first appearance', () => {
+    const [a, b, c, ogre] = [goblinA(), goblinB(), goblinA(), actor('Ogre', [weapon('Club', '2d8')])]
+    expect(getMonsterKeys([b, ogre, a, c, b])).toEqual(['goblin', 'ogre', 'goblin~2', 'goblin~2', 'goblin'])
+  })
+
+  it('ignores item order and items that are not attacks', () => {
+    const a = actor('Goblin', [weapon('Handaxe', '1d6'), feature('Nimble Escape', ''), weapon('Scimitar', '1d6 + 2')])
+    expect(getMonsterKeys([goblinB(), a])).toEqual(['goblin', 'goblin'])
+  })
+
+  it('finds a group\'s actors, and the actor to add to it', () => {
+    const [a, b, c] = [goblinA(), goblinB(), goblinA()]
+    expect(findMonsterActors([a, b, c], 'goblin~2')).toEqual([b])
+    expect(findMonsterActors([a, b, c], 'goblin')).toEqual([a, c])
+    expect(findMonsterActor([a, b, c], 'goblin~2', new Map())).toBe(b)
+    expect(findMonsterActor([a], 'goblin~2', new Map())).toBeUndefined()
+  })
+
+  it('tells whether two actors are the same monster', () => {
+    expect(isSameMonster(goblinA(), goblinA())).toBe(true)
+    expect(isSameMonster(goblinA(), goblinB())).toBe(false)
+    expect(isSameMonster(goblinA(), actor('Hobgoblin', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
   })
 })
