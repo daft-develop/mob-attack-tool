@@ -4,11 +4,13 @@ import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
 import { findMonsterActor, findMonsterActors, isSameMonster } from '../../core/monsters.js'
-import { escapeHTML, findWeaponEntries, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
+import { escapeHTML, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+const { FormDataExtended } = foundry.applications.ux
+const { expandObject } = foundry.utils
 
 export async function createAndRenderDialog() {
   // First time opening the dialog, so no changes yet
@@ -528,12 +530,26 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     if (Number.isNaN(numAttack)) {
       numAttack = 1
     }
-    const updatedNumAttack = (delta < 0) ? Math.max(1, numAttack + delta) : numAttack + delta
-    for (const weapon of findWeaponEntries(this.mat.monsters, input.getAttribute('name').slice(10))) {
-      weapon.numAttack = updatedNumAttack
-    }
+    input.value = (delta < 0) ? Math.max(1, numAttack + delta) : numAttack + delta
+    this.#readWeaponFields()
     this.mat.localUpdate = true
     this.render()
+  }
+
+  /**
+   * Copy each weapon's use checkbox and number of attacks from the form into this.mat
+   * The weapon partial names them weapons.<weapon key>.use and .numAttack, so
+   * expandObject nests them by weapon key; weapon keys have no dots (see prepareMonsters)
+   */
+  #readWeaponFields() {
+    const { weapons = {} } = expandObject(new FormDataExtended(this.element).object)
+    for (const monster of Object.values(this.mat.monsters)) {
+      for (const [key, weapon] of Object.entries(monster.weapons)) {
+        if (!(key in weapons)) continue
+        weapon.useButtonValue = weapons[key].use ? 'checked' : ''
+        weapon.numAttack = weapons[key].numAttack
+      }
+    }
   }
 
   static async _displayWeapon(event, target) {
@@ -692,17 +708,13 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     this.#dragDrop.forEach(d => d.bind(this.element))
 
-    const numAttackInput = this.element.querySelectorAll('.numAttack')
-    for (const input of numAttackInput) {
+    const weaponInputs = this.element.querySelectorAll('.numAttack, .useWeapon')
+    for (const input of weaponInputs) {
       input.addEventListener('change', (e) => {
         e.preventDefault()
         e.stopImmediatePropagation()
 
-        let weaponId = e.currentTarget.getAttribute('name').slice(10)
-        let updatedNumAttack = this.element.querySelector(`input[name="numAttacks${weaponId}"]`)?.value
-        for (const weapon of findWeaponEntries(this.mat.monsters, weaponId)) {
-          weapon.numAttack = updatedNumAttack
-        }
+        this.#readWeaponFields()
         this.mat.localUpdate = true
         this.render()
       })
@@ -769,21 +781,6 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
           this.mat.availableAttacks = availableAttacks
         }
 
-        this.mat.localUpdate = true
-        this.render()
-      })
-    }
-
-    const weaponChange = this.element.querySelectorAll('.useWeapon')
-    for (const input of weaponChange) {
-      input.addEventListener('change', (e) => {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-
-        let weaponId = e.currentTarget.getAttribute('name').slice(3)
-        for (const weapon of findWeaponEntries(this.mat.monsters, weaponId)) {
-          weapon.useButtonValue = (weapon.useButtonValue === `checked`) ? `` : `checked`
-        }
         this.mat.localUpdate = true
         this.render()
       })

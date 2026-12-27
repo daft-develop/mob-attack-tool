@@ -57,10 +57,10 @@ describe('prepareMobAttack reads the form by weapon key', () => {
       'goblin~2-scimitar': item('scimitar', 'Scimitar', 'goblin'),
     }
     const html = form({
-      'usegoblin-scimitar': { checked: true },
-      'numAttacksgoblin-scimitar': { value: '1' },
-      'usegoblin~2-scimitar': { checked: true },
-      'numAttacksgoblin~2-scimitar': { value: '2' },
+      'weapons.goblin-scimitar.use': { checked: true },
+      'weapons.goblin-scimitar.numAttack': { value: '1' },
+      'weapons.goblin~2-scimitar.use': { checked: true },
+      'weapons.goblin~2-scimitar.numAttack': { value: '2' },
     })
     const data = await prepareMobAttack(html, [], weapons, { 'goblin-scimitar': 3, 'goblin~2-scimitar': 1 }, [], 12, 4, {})
     expect(data.attacks).toEqual({
@@ -73,14 +73,14 @@ describe('prepareMobAttack reads the form by weapon key', () => {
   it('adds the token to a token actor\'s locators', async () => {
     const scimitar = item('scimitar', 'Scimitar', 'goblin')
     Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-b' } })
-    const html = form({ usescimitar: { checked: true }, numAttacksscimitar: { value: '1' } })
+    const html = form({ 'weapons.scimitar.use': { checked: true }, 'weapons.scimitar.numAttack': { value: '1' } })
     const data = await prepareMobAttack(html, [], { scimitar }, { scimitar: 1 }, [], 12, 1, {})
     expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', tokenId: 'token-b' }])
   })
 
   it('counts a target\'s attacks by weapon key, and gives each checked entry one locator', async () => {
     const weapons = { longsword: item('longsword', 'Longsword', 'knight', true) }
-    const html = form({ 'uselongsword': { checked: true }, 'uselongsword-(Versatile)': { checked: true } })
+    const html = form({ 'weapons.longsword.use': { checked: true }, 'weapons.longsword (Versatile).use': { checked: true } })
     const targets = [{ targetId: 't1', weapons: [{ weaponId: 'longsword' }, { weaponId: 'longsword' }, { weaponId: 'other' }] }]
     const data = await prepareMobAttack(html, [], weapons, { longsword: 1 }, targets, 12, 1, {})
     expect(data.attacks).toEqual({

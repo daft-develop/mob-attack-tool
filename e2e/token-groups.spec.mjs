@@ -68,9 +68,9 @@ test.describe.serial('token groups', () => {
     const dialog = await openMobDialog(gm)
     expect(await monsterAmounts(gm)).toEqual({ [skeleton]: 2, [`${skeleton}~2`]: 1 })
     // the longsword both groups have is keyed by monster; every field name is unique
-    await expect(dialog.locator(`input[name="use${skeleton}-${longsword}"]`)).toHaveCount(1)
-    await expect(dialog.locator(`input[name="use${skeleton}~2-${longsword}"]`)).toHaveCount(1)
-    await expect(dialog.locator(`input[name="use${blade}"]`)).toHaveCount(1)
+    await expect(dialog.locator(`input[name="weapons.${skeleton}-${longsword}.use"]`)).toHaveCount(1)
+    await expect(dialog.locator(`input[name="weapons.${skeleton}~2-${longsword}.use"]`)).toHaveCount(1)
+    await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(1)
     const names = await dialog.locator('input.useWeapon, input.numAttack').evaluateAll(inputs => inputs.map(i => i.name))
     expect(new Set(names).size).toBe(names.length)
   })
@@ -111,7 +111,7 @@ test.describe.serial('token groups', () => {
     // down to none: the group's token is released, and the longsword is keyed by item id again
     await countArrow(dialog, `${skeleton}~2`, 'decreaseNumMonster').click()
     await expect(dialog.locator(`input.numMonster[name="${skeleton}~2"]`)).toHaveCount(0)
-    await expect(dialog.locator(`input[name="use${longsword}"]`)).toHaveCount(1)
+    await expect(dialog.locator(`input[name="weapons.${longsword}.use"]`)).toHaveCount(1)
     expect(await monsterAmounts(gm)).toEqual({ [skeleton]: 2 })
     expect(await selectedIds(gm)).toEqual(tokens.slice(0, 2))
   })
@@ -143,7 +143,7 @@ test.describe.serial('token groups', () => {
       const app = foundry.applications.instances.get('mob-attack-tool-dialog')
       await app._loadMob(app, name)
     }, MOB)
-    await expect(dialog.locator(`input[name="use${blade}"]`)).toHaveCount(1)
+    await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(1)
     expect(await monsterAmounts(gm)).toEqual({ [skeleton]: 2, [`${skeleton}~2`]: 1 })
   })
 

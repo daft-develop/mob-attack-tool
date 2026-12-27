@@ -114,7 +114,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         const oldCheckbox = (oldMonster?.weapons[key] ?? Object.values(oldMonster?.weapons ?? {})
           .find(old => old.itemId === weaponData.id && old.isVersatile === isVersatile))?.useButtonValue
         monster.weapons[key] = {
-          numAttacksName: `numAttacks${key.replace(' ', '-')}`,
+          // the entry's own key: its form fields are weapons.<key>.numAttack and .use
+          key,
           numAttack,
           weaponActorName: weaponData.actor.name,
           weaponId: weaponKey,
@@ -126,7 +127,6 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           weaponAttackBonusText,
           weaponRange,
           weaponDamageText: getDamageText(damageData),
-          useButtonName: `use${key.replace(' ', '-')}`,
           useButtonValue: (keepCheckboxes && oldCheckbox !== undefined) ? oldCheckbox : (preChecked && !isVersatile) ? `checked` : ``,
           averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponKey],
         }
@@ -176,7 +176,7 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
     const isVersatile = getAttackData(weaponData).damage.versatile != ''
     const keys = isVersatile ? [weaponKey, `${weaponKey} (${game.i18n.localize('Versatile')})`] : [weaponKey]
     for (const key of keys) {
-      if (!html.find(`input[name="use${key.replace(' ', '-')}"]`)[0].checked) continue
+      if (!html.find(`input[name="weapons.${key}.use"]`)[0].checked) continue
       attacks[key] = []
       for (let target of targets) {
         const targetNumAttacks = target.weapons.filter(w => w.weaponId === weaponKey).length
@@ -185,7 +185,7 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
         }
       }
       if (targets.length === 0) {
-        let numAttacksMultiplier = parseInt(html.find(`input[name="numAttacks${key.replace(' ', '-')}"]`)[0].value)
+        let numAttacksMultiplier = parseInt(html.find(`input[name="weapons.${key}.numAttack"]`)[0].value)
         if (Number.isNaN(numAttacksMultiplier)) {
           numAttacksMultiplier = 0
         }
@@ -267,25 +267,6 @@ export function getMobActors(mobData, getActor = id => game.actors.get(id), getT
 export function escapeHTML(text) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }
   return String(text).replace(/[&<>"']/g, character => entities[character])
-}
-
-/**
- * Find the weapon entries in the dialog's monster data that a form field refers to
- * Form field names use the weapon key with its first space replaced by '-'.
- * Returns the first match in each monster
- * @param {object} monsters - monster data from prepareMonsters, keyed by monster key
- * @param {string} weaponId - weapon key as used in the form field name
- * @returns {object[]} the matching weapon entries, to read or update in place
- */
-export function findWeaponEntries(monsters, weaponId) {
-  const entries = []
-  for (const monster of Object.values(monsters)) {
-    const weaponKey = Object.keys(monster.weapons).find(key => key.replace(' ', '-') === weaponId)
-    if (weaponKey !== undefined) {
-      entries.push(monster.weapons[weaponKey])
-    }
-  }
-  return entries
 }
 
 /**
