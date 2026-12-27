@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
-import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } from '../../scripts/core/monsters.js'
+import { actor, detect, feature, installMocks, monster, weapon } from './support/dnd5e-mocks.js'
 
 // Baseline for the multiattack detection in prepareMonsters (its loop over the
 // actor's weapons, getMultiattackFromActor and the damage helpers they call).
@@ -33,181 +33,11 @@ import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } fr
 // under the Creative Commons Attribution 4.0 International License available at
 // https://creativecommons.org/licenses/by/4.0/legalcode.
 
-// Stand-in for Foundry's Roll, for 'NdM + K' formulas: alter() multiplies then adds
-// dice (and multiplies numbers, with multiplyNumeric), evaluate() totals the maximum,
-// evaluateSync() the minimum or maximum.
-// Checked against Foundry 13.351 and 14.371: a multiplier of 0 zeroes the dice before adding
-// (cantrip damage relies on this), and multiplyNumeric defaults to false.
-class Roll {
-  constructor(formula) {
-    this.terms = formula.split('+').map(term => term.trim()).map((term) => {
-      const dice = term.match(/^(\d+)d(\d+)$/)
-      return dice ? { number: Number(dice[1]), faces: Number(dice[2]) } : { number: Number(term) }
-    })
-  }
-
-  get formula() {
-    return this.terms.map(term => (term.faces ? `${term.number}d${term.faces}` : term.number)).join(' + ')
-  }
-
-  alter(multiply, add, { multiplyNumeric = false } = {}) {
-    for (const term of this.terms) {
-      if (term.faces) term.number = term.number * multiply + add
-      else if (multiplyNumeric) term.number *= multiply
-    }
-    return this
-  }
-
-  async evaluate() {
-    this.total = this.terms.reduce((sum, term) => sum + term.number * (term.faces ?? 1), 0)
-    return this
-  }
-
-  // minimize rolls 1 on every die, maximize rolls each die's face count
-  evaluateSync({ minimize = false } = {}) {
-    this.total = this.terms.reduce((sum, term) => sum + term.number * (minimize ? 1 : (term.faces ?? 1)), 0)
-    return this
-  }
-}
-
 let settings
 
 beforeEach(() => {
-  settings = { autoDetectMultiattacks: 2, showMultiattackDescription: false, splitMobsByWeapons: true }
-  game.settings = { get: (scope, key) => settings[key] }
-  game.i18n = { localize: key => key }
-  globalThis.Roll = Roll
-  // Foundry adds String.prototype.capitalize; the dialog's damage text uses it
-  String.prototype.capitalize ??= function () {
-    return this.charAt(0).toUpperCase() + this.slice(1)
-  }
-  globalThis.foundry.applications.ux = {
-    TextEditor: { implementation: { enrichHTML: async html => html } },
-  }
+  settings = installMocks()
 })
-
-// a dnd5e damage field, for the versatile damage getAttackData builds
-function damageField(number, denomination) {
-  return {
-    number,
-    denomination,
-    get formula() {
-      return `${this.number}d${this.denomination}`
-    },
-    clone() {
-      return damageField(this.number, this.denomination)
-    },
-    steppedDenomination() {
-      return this.denomination + 2
-    },
-  }
-}
-
-/**
- * A dnd5e 4+ weapon or cantrip with one attack activity
- * @param {string} name - item name
- * @param {string|string[]|null} dice - damage formula, one per damage part, or null for no damage
- * @param {object} [options]
- * @param {string} [options.type] - 'weapon' or 'spell'
- * @param {number} [options.versatile] - versatile damage die, e.g. 10 for 1d10
- * @param {number} [options.magicalBonus] - magical bonus added to the first damage part
- * @param {object} [options.range] - attack range, 5 ft. by default
- * @param {string} [options.weaponType] - system.type.value, e.g. 'simpleM'; 'natural' by default
- * @param {string} [options.attackType] - 'melee' (default) or 'ranged'
- * @param {string} [options.classification] - 'weapon', or 'spell' (the default for spells)
- * @returns {object} item mock
- */
-function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = { value: 5, units: 'ft' }, weaponType = 'natural', attackType = 'melee', classification = type === 'spell' ? 'spell' : 'weapon' } = {}) {
-  const parts = [dice ?? []].flat()
-  const activity = {
-    type: 'attack',
-    // as dnd5e's AttackActivityData#actionType
-    actionType: `${attackType === 'ranged' ? 'r' : 'm'}${classification === 'spell' ? 'sak' : 'wak'}`,
-    ability: 'none',
-    damage: { parts: parts.map(formula => ({ formula, types: new Set(['slashing']), base: false })) },
-    range,
-    labels: { modifier: '+4' },
-    rollDamage() {},
-  }
-  return {
-    id: name.toLowerCase().replaceAll(' ', '-'),
-    name,
-    type,
-    img: '',
-    system: {
-      activities: { getByType: activityType => (activityType === 'attack' ? [activity] : []) },
-      properties: new Set(versatile ? ['ver'] : []),
-      damage: { base: damageField(1, 8), versatile: damageField(versatile ? 1 : 0, versatile ?? 0) },
-      level: 0,
-      magicAvailable: magicalBonus > 0,
-      magicalBonus,
-      type: { value: weaponType },
-    },
-  }
-}
-
-/**
- * A feature item, such as Multiattack or Extra Attack
- * @param {string} name - item name
- * @param {string} desc - flattened description, or HTML when it starts with '<' (several paragraphs)
- * @returns {object} item mock
- */
-function feature(name, desc) {
-  return {
-    id: name.toLowerCase().replaceAll(' ', '-'),
-    name,
-    type: 'feat',
-    system: { description: { value: desc.startsWith('<') ? desc : `<p>${desc}</p>` }, activities: { getByType: () => [] } },
-  }
-}
-
-/**
- * An actor with the given items, in item order
- * @param {string} name - actor name
- * @param {object[]} items - item mocks
- * @param {object} [options]
- * @param {string} [options.type] - 'npc' or 'character'
- * @param {number} [options.level] - caster level for an npc, character level otherwise
- * @returns {object} actor mock
- */
-function actor(name, items, { type = 'npc', level = 1 } = {}) {
-  const result = {
-    id: name.toLowerCase().replaceAll(' ', '-'),
-    name,
-    img: '',
-    type,
-    system: { attributes: { spell: { level } }, details: { level } },
-    items: {
-      contents: items,
-      filter: fn => items.filter(fn),
-      getName: itemName => items.find(i => i.name === itemName),
-    },
-  }
-  for (const item of items) item.actor = result
-  return result
-}
-
-/**
- * An NPC with a Multiattack feature and dummy weapons
- * @param {string} name - monster name
- * @param {string} desc - flattened Multiattack description
- * @param {Array<[string, string|string[]|null, object?]>} weapons - [name, damage, options] per weapon, as for weapon()
- * @returns {object} actor mock
- */
-function monster(name, desc, weapons) {
-  return actor(name, [feature('Multiattack', desc), ...weapons.map(([weaponName, dice, options]) => weapon(weaponName, dice, options))])
-}
-
-/**
- * The dialog's attack count and pre-check for each of the actor's weapons
- * @param {object} testActor - actor mock
- * @returns {Promise<Object<string, [number, boolean]>>} weapon name -> [numAttack, checked]
- */
-async function detect(testActor) {
-  const [monsters] = await prepareMonsters([testActor])
-  return Object.fromEntries(Object.values(monsters[testActor.id].weapons)
-    .map(w => [w.weaponName, [w.numAttack, w.useButtonValue === 'checked']]))
-}
 
 // expected: weapon name -> [number of attacks, pre-checked]
 const srdMultiattacks = [
@@ -601,112 +431,6 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(availableAttacks).toEqual({ bite: 2, claw: 2 })
   })
 
-  // Unlinked tokens of one world actor each have a synthetic actor with the base
-  // actor's id (checked on Foundry 13 and 14), even when their items differ. Tokens
-  // with different attack items are separate monsters, each with its own pre-check;
-  // the Scimitar both have is keyed by monster
-  it('splits same-id actors with different weapons into one monster per set of weapons', async () => {
-    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-    const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
-    const [monsters, weapons, availableAttacks] = await prepareMonsters([goblinA, goblinB, goblinA])
-    expect(Object.keys(monsters)).toEqual(['goblin', 'goblin~2'])
-    expect(monsters.goblin).toMatchObject({ id: 'goblin', actorId: 'goblin', amount: 2 })
-    expect(monsters['goblin~2']).toMatchObject({ id: 'goblin~2', actorId: 'goblin', amount: 1, tokenIds: [] })
-    expect(monsters.goblin.weapons['goblin-scimitar'].useButtonValue).toBe('checked')
-    expect(monsters['goblin~2'].weapons['goblin~2-scimitar'].useButtonValue).toBe('checked')
-    expect(monsters['goblin~2'].weapons.handaxe.useButtonValue).toBe('')
-    expect(weapons['goblin~2-scimitar']).toBe(goblinB.items.contents[0])
-    expect(availableAttacks).toEqual({ 'goblin-scimitar': 2, 'goblin~2-scimitar': 1, 'handaxe': 1 })
-  })
-
-  it('splits same-id actors whose weapon was edited on one of them', async () => {
-    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-    const goblinB = actor('Goblin', [weapon('Scimitar', '2d6 + 2')])
-    const [monsters] = await prepareMonsters([goblinA, goblinB])
-    expect(monsters.goblin.weapons['goblin-scimitar'].weaponDamageText).toMatch(/^1d6/)
-    expect(monsters['goblin~2'].weapons['goblin~2-scimitar'].weaponDamageText).toMatch(/^2d6/)
-  })
-
-  it('keeps same-id actors with the same weapons together', async () => {
-    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-    const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-    const [monsters, , availableAttacks] = await prepareMonsters([goblinA, goblinB])
-    expect(Object.keys(monsters)).toEqual(['goblin'])
-    expect(availableAttacks).toEqual({ scimitar: 2 })
-  })
-
-  // e.g. actors made from the same compendium entry: before, only the first one listed it
-  it('lists an item id that different actors share on each of them', async () => {
-    const goblin = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-    const boss = actor('Goblin Boss', [weapon('Scimitar', '1d6 + 2')])
-    const [monsters, , availableAttacks] = await prepareMonsters([goblin, boss])
-    expect(Object.keys(monsters.goblin.weapons)).toEqual(['goblin-scimitar'])
-    expect(Object.keys(monsters['goblin-boss'].weapons)).toEqual(['goblin-boss-scimitar'])
-    expect(availableAttacks).toEqual({ 'goblin-scimitar': 1, 'goblin-boss-scimitar': 1 })
-  })
-
-  describe('keeps a token group\'s checkboxes when another group of its actor goes', () => {
-    // an unlinked token's actor
-    const tokenActor = (tokenId, items) => Object.assign(actor('Goblin', items), { isToken: true, token: { id: tokenId } })
-    const goblinA = () => tokenActor('token-a', [weapon('Longsword', '1d8')])
-    const goblinB = () => tokenActor('token-b', [weapon('Longsword', '1d8'), weapon('Handaxe', '1d6')])
-
-    it('records the group\'s tokens', async () => {
-      const [monsters] = await prepareMonsters([goblinA(), goblinB(), tokenActor('token-c', [weapon('Longsword', '1d8')])])
-      expect(monsters.goblin.tokenIds).toEqual(['token-a', 'token-c'])
-      expect(monsters['goblin~2'].tokenIds).toEqual(['token-b'])
-    })
-
-    // 'goblin-longsword' becomes 'longsword'
-    it('when the later group goes', async () => {
-      const [a, b] = [goblinA(), goblinB()]
-      const [monsters] = await prepareMonsters([a, b])
-      monsters.goblin.weapons['goblin-longsword'].useButtonValue = ''
-      const [kept] = await prepareMonsters([a], true, monsters)
-      expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
-    })
-
-    // 'goblin~2' becomes 'goblin', and its weapons are keyed by item id
-    it('when the earlier group goes', async () => {
-      const [a, b] = [goblinA(), goblinB()]
-      const [monsters] = await prepareMonsters([a, b])
-      monsters['goblin~2'].weapons['goblin~2-longsword'].useButtonValue = ''
-      monsters['goblin~2'].weapons.handaxe.useButtonValue = 'checked'
-      const [kept] = await prepareMonsters([b], true, monsters)
-      expect(kept.goblin.weapons.longsword.useButtonValue).toBe('')
-      expect(kept.goblin.weapons.handaxe.useButtonValue).toBe('checked')
-    })
-  })
-
-  describe('with splitMobsByWeapons off', () => {
-    beforeEach(() => {
-      settings.splitMobsByWeapons = false
-    })
-
-    // as before tokens were split: one monster per actor id listing every token's
-    // weapons, each counted by the tokens that have it; but only one pre-check
-    it('groups same-id actors into one monster with all their weapons', async () => {
-      const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-      const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
-      const [monsters, weapons, availableAttacks] = await prepareMonsters([goblinA, goblinB, goblinA])
-      expect(Object.keys(monsters)).toEqual(['goblin'])
-      expect(monsters.goblin.amount).toBe(3)
-      expect(availableAttacks).toEqual({ scimitar: 3, handaxe: 1 })
-      expect(weapons.scimitar).toBe(goblinA.items.contents[0])
-      expect(monsters.goblin.weapons.scimitar.useButtonValue).toBe('checked')
-      expect(monsters.goblin.weapons.handaxe.useButtonValue).toBe('')
-    })
-
-    it('keys and compares actors by id alone', () => {
-      const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-      const goblinB = actor('Goblin', [weapon('Handaxe', '1d6')])
-      expect(getMonsterKeys([goblinA, goblinB])).toEqual(['goblin', 'goblin'])
-      expect(findMonsterActors([goblinA, goblinB], 'goblin')).toEqual([goblinA, goblinB])
-      expect(isSameMonster(goblinA, goblinB)).toBe(true)
-      expect(isSameMonster(goblinA, actor('Ogre', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
-    })
-  })
-
   it('pre-checks a weapon whose monster or key is gone from the previous checkboxes', async () => {
     const [monsters] = await prepareMonsters([troll()], true, { ogre: { weapons: {} } })
     expect(monsters.troll.weapons.bite.useButtonValue).toBe('checked')
@@ -760,6 +484,14 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(monsters.troll.weapons.claw.useButtonValue).toBe('checked')
   })
 
+  // e.g. when a monster's count changes; an emptied count goes back to the detected one
+  it('keeps the previous attack counts when asked to', async () => {
+    const oldMonsters = { troll: { weapons: { bite: { useButtonValue: 'checked', numAttack: 3 }, claw: { useButtonValue: '', numAttack: null } } } }
+    expect((await prepareMonsters([troll()], true, oldMonsters))[0].troll.weapons.bite.numAttack).toBe(3)
+    expect((await prepareMonsters([troll()], true, oldMonsters))[0].troll.weapons.claw.numAttack).toBe(2)
+    expect((await prepareMonsters([troll()], false, oldMonsters))[0].troll.weapons.bite.numAttack).toBe(1)
+  })
+
   it('adds an unchecked versatile entry, and averages extra damage parts and flat bonuses', async () => {
     const knight = actor('Knight', [
       feature('Multiattack', 'The knight makes two longsword attacks.'),
@@ -810,34 +542,5 @@ describe('prepareMonsters around multiattack detection', () => {
     const hunter = actor('Hunter', [weapon('Net', '1d4', { range })])
     const [monsters] = await prepareMonsters([hunter])
     expect(monsters.hunter.weapons.net.weaponRange).toBe(text)
-  })
-})
-
-describe('monster groups', () => {
-  const goblinA = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
-  const goblinB = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
-
-  it('keys actors by id, then by attack items in order of first appearance', () => {
-    const [a, b, c, ogre] = [goblinA(), goblinB(), goblinA(), actor('Ogre', [weapon('Club', '2d8')])]
-    expect(getMonsterKeys([b, ogre, a, c, b])).toEqual(['goblin', 'ogre', 'goblin~2', 'goblin~2', 'goblin'])
-  })
-
-  it('ignores item order and items that are not attacks', () => {
-    const a = actor('Goblin', [weapon('Handaxe', '1d6'), feature('Nimble Escape', ''), weapon('Scimitar', '1d6 + 2')])
-    expect(getMonsterKeys([goblinB(), a])).toEqual(['goblin', 'goblin'])
-  })
-
-  it('finds a group\'s actors, and the actor to add to it', () => {
-    const [a, b, c] = [goblinA(), goblinB(), goblinA()]
-    expect(findMonsterActors([a, b, c], 'goblin~2')).toEqual([b])
-    expect(findMonsterActors([a, b, c], 'goblin')).toEqual([a, c])
-    expect(findMonsterActor([a, b, c], 'goblin~2', new Map())).toBe(b)
-    expect(findMonsterActor([a], 'goblin~2', new Map())).toBeUndefined()
-  })
-
-  it('tells whether two actors are the same monster', () => {
-    expect(isSameMonster(goblinA(), goblinA())).toBe(true)
-    expect(isSameMonster(goblinA(), goblinB())).toBe(false)
-    expect(isSameMonster(goblinA(), actor('Hobgoblin', [weapon('Scimitar', '1d6 + 2')]))).toBe(false)
   })
 })

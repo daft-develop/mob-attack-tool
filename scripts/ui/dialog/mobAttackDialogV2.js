@@ -3,7 +3,7 @@ import { checkTarget, getSelectedTokenIds, getSelectedTokens, getTargetData, sel
 import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js'
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
-import { findMonsterActor, findMonsterActors, isSameMonster } from '../../core/monsters.js'
+import { findMonsterActor, findMonsterActors, getTokensToRelease, isSameMonster } from '../../core/monsters.js'
 import { escapeHTML, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
@@ -28,7 +28,8 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
   #dragDrop
 
   // ids of tokens released by lowering a monster's count, oldest first,
-  // so raising the count again can select them back
+  // so raising the count again can select them back; cleared when the dialog
+  // takes a new mob (any render that isn't a local update)
   #releasedTokenIds = []
 
   constructor(...args) {
@@ -223,6 +224,8 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // determine if newly determined monsters (+ weapons) should be used, or the already stored (and posssibly modified) data
     if (!this.mat.localUpdate) {
+      // a new mob: tokens released from the previous one are not its own
+      this.#releasedTokenIds = []
       this.mat.actorList = _actorList
       this.mat.monsters = _monsters
       this.mat.weapons = { ..._weapons }
@@ -485,9 +488,9 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
    * Change how many of a monster's actors are in the mob, keeping the selected
    * tokens in step, without re-rendering
    * Lowering removes the monster's last actors, so the monsters before it keep
-   * their keys, and releases each removed actor's token while more of the
-   * monster's tokens are selected than the new count (another of its tokens when
-   * the removed actor has none selected, e.g. a world actor added by the count).
+   * their keys, and releases tokens until no more of the monster's tokens are
+   * selected than the new count, first those no remaining actor holds (see
+   * getTokensToRelease).
    * Raising selects back tokens this dialog released and adds their actors, with
    * their own items, then adds copies of the monster's first actor for the rest
    * @param {string} monsterKey - the monster's key, see getMonsterKeys
@@ -498,12 +501,9 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!(monsterKey in this.mat.monsters) || monsterActors.length === 0 || count === monsterActors.length) return
     const monsterTokens = getSelectedTokens().filter(t => isSameMonster(t.actor, monsterActors[0]))
     if (count < monsterActors.length) {
+      for (const token of getTokensToRelease(monsterTokens, monsterActors, count)) this.#releaseToken(token)
       for (const actor of monsterActors.slice(count).reverse()) {
         this.mat.actorList.splice(this.mat.actorList.lastIndexOf(actor), 1)
-        if (monsterTokens.length <= count) continue
-        const token = monsterTokens.find(t => t.actor === actor) ?? monsterTokens.at(-1)
-        monsterTokens.splice(monsterTokens.indexOf(token), 1)
-        this.#releaseToken(token)
       }
     }
     else {
