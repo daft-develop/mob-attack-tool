@@ -58,8 +58,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     }
   }
 
-  // weapons are collected per token, in token order: the parser's "only weapon" check
-  // counts the dialog's weapons so far
+  // weapons are collected per token: a token's entry only adds the weapons that
+  // earlier tokens didn't
   for (const actor of actorList) {
     const actorWeapons = {}
     for (const item of actor.items.contents) {
@@ -84,7 +84,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     // only flatten the description when the parser reads it
     const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
     const formulas = Object.fromEntries(Object.entries(damage).map(([weaponID, damageData]) => [weaponID, damageData[0]]))
-    const detected = await detectMultiattacks(actorWeapons, weapons, desc, autoDetect, formulas)
+    const detected = detectMultiattacks(actorWeapons, desc, autoDetect, formulas)
 
     for (const [weaponID, weaponData] of Object.entries(actorWeapons)) {
       const attackData = getAttackData(weaponData)
@@ -108,8 +108,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           weaponRange,
           weaponDamageText: getDamageText(damageData),
           useButtonName: `use${key.replace(' ', '-')}`,
-          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][weaponID].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
-          averageDamage: averageDamage[weaponID],
+          useButtonValue: (keepCheckboxes) ? oldMonsters[actor.id]['weapons'][key].useButtonValue : (preChecked && !isVersatile) ? `checked` : ``,
+          averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponID],
         }
       }
     }

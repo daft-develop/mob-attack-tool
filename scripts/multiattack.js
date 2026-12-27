@@ -1,4 +1,5 @@
-import { getMaxDamage, getScalingFactor } from './core/damage.js'
+import { getActivityFromItem, isMobAttackItem } from './core/attack.js'
+import { getAverageDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
 
 /**
@@ -23,16 +24,15 @@ const optionKeywordsSingle = [`or`, `alternatively`, `instead`, `while`]
 
 /**
  * Number of attacks a weapon gets from the actor's Multiattack, and whether to check it
- * @param {string} weaponName - the weapon's name
- * @param {Actor5e} actorData - the weapon's actor
- * @param {object} weapons - every weapon in the dialog, by item id
+ * @param {Item5e} weaponData - the weapon, an item on its actor
  * @param {string} desc - the actor's flattenMultiExtraDesc, flattened once per actor by the caller
  * @returns {[number, boolean]} the number of attacks and whether the weapon is pre-checked
  */
-export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
+export function getMultiattackFromActor(weaponData, desc) {
+  const weaponName = weaponData.name
+  const actorData = weaponData.actor
   // If attacker has only one weapon and no multiattack, autoselect it
-  let multiattack = [1, Object.keys(weapons).length === 1]
-  let weaponData = actorData.items.getName(weaponName)
+  let multiattack = [1, actorData.items.contents.filter(isMobAttackItem).length === 1]
 
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
@@ -85,14 +85,16 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
     let remainingWords = desc.slice(attackIndex + attackType.length + 8).split(' ').reverse()
 
     if (remainingWords.length < 3) {
+      // the attack activity's actionType: mwak, rwak, msak or rsak
+      const actionType = getActivityFromItem(weaponData)?.actionType
       if (attackType === `melee`) {
-        if (![`mwak`, `msak`].includes(weaponData.system.actionType)) {
+        if (![`mwak`, `msak`].includes(actionType)) {
           attackType = `choose`
           numAttacksWeapon = 1
         }
       }
       else if (attackType === `ranged`) {
-        if (![`rwak`, `rsak`].includes(weaponData.system.actionType)) {
+        if (![`rwak`, `rsak`].includes(actionType)) {
           attackType = `choose`
           numAttacksWeapon = 1
         }
@@ -150,7 +152,8 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
       else if (attackType === `ranged`) {
         typeArray = [`simpleR`, `martialR`]
       }
-      numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.weaponType)).length
+      // weapon types such as simpleM; dnd5e 4 moved them from system.weaponType
+      numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.type?.value)).length
     }
 
     // either return the specific or total number of multiattacks
@@ -211,35 +214,31 @@ export function getMultiattackFromActor(weaponName, actorData, weapons, desc) {
 /**
  * Attack counts and pre-checks for the weapons one token adds to the dialog
  * With autoDetect 2, when the Multiattack checks none of them, the weapon with the
- * highest maximum damage (first damage part, times its attacks) is checked instead
+ * highest average damage (all damage parts, times its attacks) is checked instead
  * @param {Object<string, Item5e>} actorWeapons - the token's new weapons, by item id
- * @param {object} weapons - every weapon in the dialog so far, by item id
  * @param {string} desc - the token's flattenMultiExtraDesc
  * @param {number} autoDetect - the autoDetectMultiattacks setting: 0 off, 1 counts only, 2 counts and checks
  * @param {Object<string, string[]>} damageFormulas - each weapon's normal damage formulas, by item id
- * @returns {Promise<Object<string, [number, boolean]>>} item id → [number of attacks, pre-checked]
+ * @returns {Object<string, [number, boolean]>} item id → [number of attacks, pre-checked]
  */
-export async function detectMultiattacks(actorWeapons, weapons, desc, autoDetect, damageFormulas) {
+export function detectMultiattacks(actorWeapons, desc, autoDetect, damageFormulas) {
   const detected = {}
   for (const [id, weapon] of Object.entries(actorWeapons)) {
-    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon.name, weapon.actor, weapons, desc) : [1, false]
+    detected[id] = autoDetect > 0 ? getMultiattackFromActor(weapon, desc) : [1, false]
     if (autoDetect !== 2) detected[id][1] = false
   }
   if (autoDetect !== 2 || Object.values(detected).some(([, checked]) => checked)) return detected
 
   // nothing is checked: check the weapon that deals the most damage
   let highestDamage = 0
-  let maxDamageWeapon
-  for (const [id, weapon] of Object.entries(actorWeapons)) {
-    const maxDamage = await getMaxDamage(damageFormulas[id][0], detected[id][0])
-    if (highestDamage < maxDamage) {
-      highestDamage = maxDamage
-      maxDamageWeapon = weapon
+  let bestId
+  for (const id of Object.keys(actorWeapons)) {
+    const damage = getAverageDamage(damageFormulas[id]) * Math.max(detected[id][0], 1)
+    if (highestDamage < damage) {
+      highestDamage = damage
+      bestId = id
     }
   }
-  for (const [id, weapon] of Object.entries(actorWeapons)) {
-    // Known issue: compared by name, like getMultiattackFromActor's lookup
-    if (weapon.actor.items.getName(weapon.name) === maxDamageWeapon) detected[id][1] = true
-  }
+  if (bestId !== undefined) detected[bestId][1] = true
   return detected
 }

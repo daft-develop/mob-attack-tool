@@ -68,30 +68,14 @@ export function getDamageFormulaAndType(weaponData, isVersatile = false) {
 
 /**
  * Average damage of a set of damage formulas, rounded up
- * Adds the average of each positive dice term and each positive number; signs
- * between terms aren't applied
+ * The midpoint of the minimum and maximum rolls: the exact average for sums and
+ * differences of dice and numbers, and an estimate for dice modifiers like kh or r
  * @param {string[]} formulas - damage formulas, as getDamageFormulaAndType returns them
  * @returns {number} the average damage
  */
 export function getAverageDamage(formulas) {
-  const roll = new Roll(formulas.join(' + '))
-  let average = 0
-  for (const term of roll.terms.filter(t => t.number > 0 && t.faces > 0)) {
-    average += ((term.faces + 1) / 2) * term.number
-  }
-  for (const term of roll.terms.filter(t => t.number > 0 && !t.faces)) {
-    average += term.number
-  }
-  return Math.ceil(average)
-}
-
-/**
- * Maximum damage of a damage formula over a number of attacks
- * @param {string} formula - one damage formula
- * @param {number} numAttacks - number of attacks; less than 1 counts as 1
- * @returns {Promise<number>} the maximum damage
- */
-export async function getMaxDamage(formula, numAttacks) {
-  const roll = new Roll(formula).alter(numAttacks > 1 ? numAttacks : 1, 0, { multiplyNumeric: true })
-  return (await roll.evaluate({ maximize: true })).total
+  const formula = formulas.join(' + ')
+  const min = new Roll(formula).evaluateSync({ minimize: true }).total
+  const max = new Roll(formula).evaluateSync({ maximize: true }).total
+  return Math.ceil((min + max) / 2)
 }

@@ -16,7 +16,15 @@ function makeActor(items) {
   }
 }
 
-const greatclub = { name: 'Greatclub', type: 'weapon', system: { weaponType: 'simpleM', actionType: 'mwak' } }
+// a dnd5e 4.3+ simple melee weapon: system.type.value and an attack activity's actionType
+const greatclub = {
+  name: 'Greatclub',
+  type: 'weapon',
+  system: {
+    type: { value: 'simpleM' },
+    activities: { getByType: type => (type === 'attack' ? [{ actionType: 'mwak', damage: { parts: [{ formula: '1d8' }] } }] : []) },
+  },
+}
 const multiattack = html => ({ name: 'Multiattack', type: 'feat', system: { description: { value: html } } })
 
 beforeEach(() => {
@@ -44,8 +52,9 @@ describe('flattenMultiExtraDesc', () => {
 
 describe('getMultiattackFromActor', () => {
   it('counts attacks when the number is followed by a non-breaking space', async () => {
-    const actor = makeActor([greatclub, multiattack('<p>The ogre makes two&nbsp;attacks with its greatclub.</p>')])
-    const weapons = { a: {}, b: {} }
-    expect(getMultiattackFromActor('Greatclub', actor, weapons, await flattenMultiExtraDesc(actor))).toEqual([2, true])
+    const club = { ...greatclub }
+    const actor = makeActor([club, multiattack('<p>The ogre makes two&nbsp;attacks with its greatclub.</p>')])
+    club.actor = actor
+    expect(getMultiattackFromActor(club, await flattenMultiExtraDesc(actor))).toEqual([2, true])
   })
 })
