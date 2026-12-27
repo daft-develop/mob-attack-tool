@@ -1,0 +1,521 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+
+// Baseline for the multiattack detection in prepareMonsters (its loop over the
+// actor's weapons, getMultiattackFromActor and the damage helpers they call),
+// locking down current behaviour before refactoring it.
+//
+// SRD descriptions are SRD 5.1 Multiattack text as dnd5e's monsters compendium has
+// it, after flattenEnrichedHTML (enricher links become their label). Weapons are
+// dummies named after the monster's attack items, with their SRD damage: dice plus
+// the ability modifier as a flat bonus, and any extra damage as a second part.
+//
+// Like dnd5e 4+ items, the dummies have no system.weaponType or system.actionType
+// (dnd5e moved those to system.type.value and the attack activity), so the parser's
+// checks of those fields see undefined, except in the tests that add them. Both only
+// matter for "melee attacks" / "ranged attacks" descriptions:
+// - actionType is read only for the short form with no weapon named after it ("makes
+//   two melee attacks."); undefined turns every weapon into a 1-attack choice.
+// - weaponType is read whenever the description stays melee or ranged, named weapon or
+//   not, to count matching weapons for the "one each" rule; undefined counts 0, so that
+//   rule never fires.
+//
+// Expectations are the current output. Where that differs from what the SRD text
+// means, `srdReading` records the plain reading; it isn't asserted. Where the text
+// offers a choice of attacks, the reading pre-checks the combination with the highest
+// average damage, modifiers included, with the counts it gives; weapons outside it
+// keep the count the text gives them, unchecked. That's the goal for after the
+// refactor, not current behaviour.
+//
+// SRD material in this file: monster names, their Multiattack descriptions, attack
+// names and damage dice, and the Extra Attack feature description.
+//
+// This work includes material taken from the System Reference Document 5.1 ("SRD 5.1")
+// by Wizards of the Coast LLC and available at
+// https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed
+// under the Creative Commons Attribution 4.0 International License available at
+// https://creativecommons.org/licenses/by/4.0/legalcode.
+
+// Stand-in for Foundry's Roll, for 'NdM + K' formulas: alter() multiplies then adds
+// dice (and multiplies numbers, with multiplyNumeric), evaluate() totals the maximum.
+// Checked against Foundry 13.351 and 14.371: a multiplier of 0 zeroes the dice before adding
+// (cantrip damage relies on this), and multiplyNumeric defaults to false.
+class Roll {
+  constructor(formula) {
+    this.terms = formula.split('+').map(term => term.trim()).map((term) => {
+      const dice = term.match(/^(\d+)d(\d+)$/)
+      return dice ? { number: Number(dice[1]), faces: Number(dice[2]) } : { number: Number(term) }
+    })
+  }
+
+  get formula() {
+    return this.terms.map(term => (term.faces ? `${term.number}d${term.faces}` : term.number)).join(' + ')
+  }
+
+  alter(multiply, add, { multiplyNumeric = false } = {}) {
+    for (const term of this.terms) {
+      if (term.faces) term.number = term.number * multiply + add
+      else if (multiplyNumeric) term.number *= multiply
+    }
+    return this
+  }
+
+  async evaluate() {
+    this.total = this.terms.reduce((sum, term) => sum + term.number * (term.faces ?? 1), 0)
+    return this
+  }
+}
+
+let settings
+
+beforeEach(() => {
+  settings = { autoDetectMultiattacks: 2, showMultiattackDescription: false }
+  game.settings = { get: (scope, key) => settings[key] }
+  game.i18n = { localize: key => key }
+  globalThis.Roll = Roll
+  // Foundry adds String.prototype.capitalize; the dialog's damage text uses it
+  String.prototype.capitalize ??= function () {
+    return this.charAt(0).toUpperCase() + this.slice(1)
+  }
+  globalThis.foundry.applications.ux = {
+    TextEditor: { implementation: { enrichHTML: async html => html } },
+  }
+})
+
+// a dnd5e damage field, for the versatile damage getAttackData builds
+function damageField(number, denomination) {
+  return {
+    number,
+    denomination,
+    get formula() {
+      return `${this.number}d${this.denomination}`
+    },
+    clone() {
+      return damageField(this.number, this.denomination)
+    },
+    steppedDenomination() {
+      return this.denomination + 2
+    },
+  }
+}
+
+/**
+ * A dnd5e 4+ weapon or cantrip with one attack activity
+ * @param {string} name - item name
+ * @param {string|string[]|null} dice - damage formula, one per damage part, or null for no damage
+ * @param {object} [options]
+ * @param {string} [options.type] - 'weapon' or 'spell'
+ * @param {number} [options.versatile] - versatile damage die, e.g. 10 for 1d10
+ * @param {number} [options.magicalBonus] - magical bonus added to the first damage part
+ * @param {object} [options.range] - attack range, 5 ft. by default
+ * @param {object} [options.legacy] - pre-dnd5e 4 fields, e.g. { actionType: 'mwak', weaponType: 'simpleM' }
+ * @returns {object} item mock
+ */
+function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = { value: 5, units: 'ft' }, legacy } = {}) {
+  const parts = [dice ?? []].flat()
+  const activity = {
+    type: 'attack',
+    ability: 'none',
+    damage: { parts: parts.map(formula => ({ formula, types: new Set(['slashing']), base: false })) },
+    range,
+    labels: { modifier: '+4' },
+    rollDamage() {},
+  }
+  return {
+    id: name.toLowerCase().replaceAll(' ', '-'),
+    name,
+    type,
+    img: '',
+    system: {
+      activities: { getByType: activityType => (activityType === 'attack' ? [activity] : []) },
+      properties: new Set(versatile ? ['ver'] : []),
+      damage: { base: damageField(1, 8), versatile: damageField(versatile ? 1 : 0, versatile ?? 0) },
+      level: 0,
+      magicAvailable: magicalBonus > 0,
+      magicalBonus,
+      ...legacy,
+    },
+  }
+}
+
+/**
+ * A feature item, such as Multiattack or Extra Attack
+ * @param {string} name - item name
+ * @param {string} desc - flattened description
+ * @returns {object} item mock
+ */
+function feature(name, desc) {
+  return {
+    id: name.toLowerCase().replaceAll(' ', '-'),
+    name,
+    type: 'feat',
+    system: { description: { value: `<p>${desc}</p>` }, activities: { getByType: () => [] } },
+  }
+}
+
+/**
+ * An actor with the given items, in item order
+ * @param {string} name - actor name
+ * @param {object[]} items - item mocks
+ * @param {object} [options]
+ * @param {string} [options.type] - 'npc' or 'character'
+ * @param {number} [options.level] - caster level for an npc, character level otherwise
+ * @returns {object} actor mock
+ */
+function actor(name, items, { type = 'npc', level = 1 } = {}) {
+  const result = {
+    id: name.toLowerCase().replaceAll(' ', '-'),
+    name,
+    img: '',
+    type,
+    system: { attributes: { spell: { level } }, details: { level } },
+    items: {
+      contents: items,
+      filter: fn => items.filter(fn),
+      getName: itemName => items.find(i => i.name === itemName),
+    },
+  }
+  for (const item of items) item.actor = result
+  return result
+}
+
+/**
+ * An NPC with a Multiattack feature and dummy weapons
+ * @param {string} name - monster name
+ * @param {string} desc - flattened Multiattack description
+ * @param {Array<[string, string|string[]|null]>} weapons - [name, damage] per weapon, as for weapon()
+ * @returns {object} actor mock
+ */
+function monster(name, desc, weapons) {
+  return actor(name, [feature('Multiattack', desc), ...weapons.map(([weaponName, dice]) => weapon(weaponName, dice))])
+}
+
+/**
+ * The dialog's attack count and pre-check for each of the actor's weapons
+ * @param {object} testActor - actor mock
+ * @returns {Promise<Object<string, [number, boolean]>>} weapon name -> [numAttack, checked]
+ */
+async function detect(testActor) {
+  const [monsters] = await prepareMonsters([testActor])
+  return Object.fromEntries(Object.values(monsters[testActor.id].weapons)
+    .map(w => [w.weaponName, [w.numAttack, w.useButtonValue === 'checked']]))
+}
+
+// expected: weapon name -> [number of attacks, pre-checked]
+const srdMultiattacks = [
+  {
+    monster: 'Air Elemental',
+    desc: 'The elemental makes two slam attacks.',
+    weapons: [['Slam', '2d8 + 5']],
+    expected: { Slam: [2, true] },
+  },
+  {
+    monster: 'Hill Giant',
+    desc: 'The giant makes two greatclub attacks.',
+    weapons: [['Greatclub', '3d8 + 5'], ['Rock', '3d10 + 5']],
+    expected: { Greatclub: [2, true], Rock: [1, false] },
+  },
+  {
+    monster: 'Aboleth',
+    desc: 'The aboleth makes three tentacle attacks.',
+    weapons: [['Tentacle', '2d6 + 5'], ['Tail', '3d6 + 5']],
+    expected: { Tentacle: [3, true], Tail: [1, false] },
+  },
+  {
+    monster: 'Owlbear',
+    desc: 'The owlbear makes two attacks: one with its beak and one with its claws.',
+    weapons: [['Beak', '1d10 + 5'], ['Claws', '2d8 + 5']],
+    expected: { Beak: [1, true], Claws: [1, true] },
+  },
+  {
+    monster: 'Ettin',
+    desc: 'The ettin makes two attacks: one with its battleaxe and one with its morningstar.',
+    weapons: [['Battleaxe', '2d8 + 5'], ['Morningstar', '2d8 + 5']],
+    expected: { Battleaxe: [1, true], Morningstar: [1, true] },
+  },
+  {
+    monster: 'Troll',
+    desc: 'The troll makes three attacks: one with its bite and two with its claws.',
+    weapons: [['Bite', '1d6 + 4'], ['Claw', '2d6 + 4']],
+    expected: { Bite: [1, true], Claw: [2, true] },
+  },
+  {
+    monster: 'Giant Scorpion',
+    desc: 'The scorpion makes three attacks: two with its claws and one with its sting.',
+    weapons: [['Claw', '1d8 + 2'], ['Sting', '1d10 + 2']],
+    expected: { Claw: [2, true], Sting: [1, true] },
+  },
+  {
+    // short 'melee attacks.': system.actionType is undefined, so every weapon becomes
+    // a 1-attack choice and the highest-damage weapon is pre-checked
+    monster: 'Thug',
+    desc: 'The thug makes two melee attacks.',
+    weapons: [['Heavy Crossbow', '1d10'], ['Mace', '1d6 + 2']],
+    expected: { 'Heavy Crossbow': [1, true], 'Mace': [1, false] },
+    srdReading: { 'Heavy Crossbow': [1, false], 'Mace': [2, true] },
+  },
+  {
+    // 'melee attacks' and 'ranged attacks': a choice, so nothing is pre-checked
+    // except the highest-damage weapon
+    monster: 'Bandit Captain',
+    desc: 'The captain makes three melee attacks: two with its scimitar and one with its dagger. Or the captain makes two ranged attacks with its daggers.',
+    weapons: [['Scimitar', '1d6 + 3'], ['Dagger', '1d4 + 3']],
+    expected: { Scimitar: [2, true], Dagger: [2, false] },
+    // the backwards scan finds 'two ranged attacks with its daggers' first
+    srdReading: { Scimitar: [2, true], Dagger: [1, true] },
+  },
+  {
+    // long 'melee attacks: ...' stays melee
+    monster: 'Horned Devil',
+    desc: 'The devil makes three melee attacks: two with its fork and one with its tail. It can use Hurl Flame in place of any melee attack.',
+    weapons: [['Fork', '2d8 + 6'], ['Tail', '1d8 + 6'], ['Hurl Flame', '4d6']],
+    expected: { 'Fork': [2, true], 'Tail': [1, true], 'Hurl Flame': [1, true] },
+    // two forks (2d8 + 6) and Hurl Flame (4d6) in place of the tail (1d8 + 6) do the most
+    srdReading: { 'Fork': [2, true], 'Tail': [1, false], 'Hurl Flame': [1, true] },
+  },
+  {
+    // 'or ... twice' after the weapon
+    monster: 'Efreeti',
+    desc: 'The efreeti makes two scimitar attacks or uses its Hurl Flame twice.',
+    weapons: [['Scimitar', ['2d6 + 6', '2d6']], ['Hurl Flame', '5d6']],
+    expected: { 'Scimitar': [2, true], 'Hurl Flame': [2, false] },
+  },
+  {
+    // weapon named, with no number after it
+    monster: 'Mummy',
+    desc: 'The mummy can use its Dreadful Glare and makes one attack with its rotting fist.',
+    weapons: [['Rotting Fist', ['2d6 + 3', '3d6']]],
+    expected: { 'Rotting Fist': [1, true] },
+  },
+  {
+    // plural weapon name, with no number after it
+    monster: 'Chain Devil',
+    desc: 'The devil makes two attacks with its chains.',
+    weapons: [['Chain', '2d6 + 4']],
+    expected: { Chain: [2, true] },
+  },
+  {
+    // 'or' after the glaive without 'twice': a choice with no number after the weapon,
+    // so the glaive gets the total (a choice counts no weapons, so it doesn't collapse to 1)
+    // and is checked as the highest-damage weapon. 'Claw (Oni Form Only)' isn't found
+    monster: 'Oni',
+    desc: 'The oni makes two attacks, either with its claws or its glaive.',
+    weapons: [['Glaive', '2d10 + 4'], ['Claw (Oni Form Only)', '1d8 + 4']],
+    expected: { 'Glaive': [2, true], 'Claw (Oni Form Only)': [1, false] },
+    srdReading: { 'Glaive': [2, true], 'Claw (Oni Form Only)': [2, false] },
+  },
+  {
+    // no number word: the single weapon is checked with 1 attack
+    monster: 'Hydra',
+    desc: 'The hydra makes as many bite attacks as it has heads.',
+    weapons: [['Bite', '1d10 + 5']],
+    expected: { Bite: [1, true] },
+  },
+]
+
+describe('prepareMonsters multiattack detection, SRD 5.1 monsters', () => {
+  it.each(srdMultiattacks)('$monster: $desc', async ({ monster: name, desc, weapons, expected }) => {
+    expect(await detect(monster(name, desc, weapons))).toEqual(expected)
+  })
+})
+
+describe('prepareMonsters multiattack detection, corner cases', () => {
+  it('short ranged attacks: every weapon becomes a 1-attack choice', async () => {
+    const archer = monster('Archer', 'The archer makes two ranged attacks.', [['Shortsword', '1d6'], ['Longbow', '1d8']])
+    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [1, true] })
+  })
+
+  // every weapon gets the count, and without the legacy weaponType the ranged weapon count is 0
+  it('ranged attacks with a named weapon stay ranged', async () => {
+    const archer = monster('Archer', 'The archer makes two ranged attacks with its longbow.', [['Shortsword', '1d6'], ['Longbow', '1d8']])
+    expect(await detect(archer)).toEqual({ Shortsword: [2, true], Longbow: [2, true] })
+  })
+
+  it('short melee attacks keep melee weapons with the legacy actionType and weaponType', async () => {
+    const thug = actor('Thug', [
+      feature('Multiattack', 'The thug makes two melee attacks.'),
+      weapon('Heavy Crossbow', '1d10', { legacy: { actionType: 'rwak', weaponType: 'martialR' } }),
+      weapon('Mace', '1d6', { legacy: { actionType: 'mwak', weaponType: 'simpleM' } }),
+    ])
+    expect(await detect(thug)).toEqual({ 'Heavy Crossbow': [1, false], 'Mace': [2, true] })
+  })
+
+  it('short ranged attacks keep ranged weapons with the legacy actionType and weaponType', async () => {
+    const archer = actor('Archer', [
+      feature('Multiattack', 'The archer makes two ranged attacks.'),
+      weapon('Shortsword', '1d6', { legacy: { actionType: 'mwak', weaponType: 'martialM' } }),
+      weapon('Longbow', '1d8', { legacy: { actionType: 'rwak', weaponType: 'martialR' } }),
+    ])
+    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [2, true] })
+  })
+
+  it('collapses to 1 when the weapon count, its attacks and the total all match', async () => {
+    const guard = monster('Guard', 'The guard makes two attacks: two with its spear.', [['Spear', '1d6'], ['Dagger', '1d4']])
+    expect(await detect(guard)).toEqual({ Spear: [1, true], Dagger: [1, false] })
+  })
+
+  // nothing else is checked, so the highest-damage weapon is; cantrips are kept below that
+  it('counts Eldritch Blast beams by caster level and leaves other cantrips at 1, with Multiattack', async () => {
+    const mage = actor('Mage', [
+      feature('Multiattack', 'The mage makes two attacks.'),
+      weapon('Eldritch Blast', '1d10', { type: 'spell' }),
+      weapon('Fire Bolt', '1d4', { type: 'spell' }),
+    ], { level: 5 })
+    expect(await detect(mage)).toEqual({ 'Eldritch Blast': [2, true], 'Fire Bolt': [1, false] })
+  })
+
+  it('gives weapons two attacks with Extra Attack', async () => {
+    const warlock = actor('Warlock', [
+      feature('Extra Attack', 'You can attack twice, instead of once, whenever you take the Attack action on your turn.'),
+      weapon('Longsword', '1d8'),
+      weapon('Eldritch Blast', '1d10', { type: 'spell' }),
+      weapon('Fire Bolt', '1d4', { type: 'spell' }),
+    ], { type: 'character', level: 5 })
+    expect(await detect(warlock)).toEqual({ 'Longsword': [2, false], 'Eldritch Blast': [2, true], 'Fire Bolt': [1, false] })
+  })
+
+  // Eldritch Blast scales with character level; there's no branch past level 20
+  it.each([[5, 2, 2], [11, 3, 3], [20, 4, 4], [21, 1, 4]])('gives a level %i fighter %i weapon attacks and %i Eldritch Blast beams', async (level, attacks, beams) => {
+    const fighter = actor('Fighter', [
+      feature('Extra Attack (Fighter)', 'You can attack twice, instead of once, whenever you take the Attack action on your turn.'),
+      weapon('Longsword', '1d8'),
+      weapon('Eldritch Blast', '1d10', { type: 'spell' }),
+      weapon('Fire Bolt', '1d4', { type: 'spell' }),
+    ], { type: 'character', level })
+    expect(await detect(fighter)).toEqual({ 'Longsword': [attacks, false], 'Eldritch Blast': [beams, true], 'Fire Bolt': [1, false] })
+  })
+
+  it('counts Eldritch Blast beams without any multiattack feature', async () => {
+    const warlock = actor('Warlock', [
+      weapon('Dagger', '1d4'),
+      weapon('Eldritch Blast', '1d10', { type: 'spell' }),
+      weapon('Fire Bolt', '1d4', { type: 'spell' }),
+    ], { type: 'character', level: 11 })
+    expect(await detect(warlock)).toEqual({ 'Dagger': [1, false], 'Eldritch Blast': [3, true], 'Fire Bolt': [1, false] })
+  })
+})
+
+describe('prepareMonsters around multiattack detection', () => {
+  const troll = () => monster('Troll', 'The troll makes three attacks: one with its bite and two with its claws.', [['Bite', '1d6'], ['Claw', '2d6']])
+
+  it('treats a missing actor list as empty', async () => {
+    expect(await prepareMonsters(null)).toEqual([{}, {}, {}])
+  })
+
+  it('counts repeated actors once, adding up their weapons', async () => {
+    const actorTroll = troll()
+    const [monsters, weapons, availableAttacks] = await prepareMonsters([actorTroll, actorTroll])
+    expect(monsters.troll.amount).toBe(2)
+    expect(Object.keys(weapons)).toEqual(['bite', 'claw'])
+    expect(availableAttacks).toEqual({ bite: 2, claw: 2 })
+  })
+
+  // Unlinked tokens of one world actor each have a synthetic actor with the base
+  // actor's id (checked on Foundry 13 and 14), even when their items differ. They're
+  // grouped as one monster: the second token's extra weapon joins the first's entry,
+  // and each token's pass pre-checks on its own. Here the first token's only weapon is
+  // checked as "the only weapon" (the dialog's weapons so far), and the second's
+  // Handaxe by the highest-damage fallback over just its new weapons. Tokens with
+  // different weapons should be separate monsters, each with one pre-check
+  it('groups same-id actors with different weapons into one monster, pre-checking per actor', async () => {
+    const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+    const goblinB = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
+    const [monsters, , availableAttacks] = await prepareMonsters([goblinA, goblinB])
+    expect(Object.keys(monsters)).toEqual(['goblin'])
+    expect(monsters.goblin.amount).toBe(2)
+    expect(monsters.goblin.weapons.scimitar.useButtonValue).toBe('checked')
+    expect(monsters.goblin.weapons.handaxe.useButtonValue).toBe('checked')
+    expect(availableAttacks).toEqual({ scimitar: 2, handaxe: 1 })
+  })
+
+  // getMultiattackFromActor finds the weapon by name, so with two items of the same
+  // name it reads the first for both. The fallback picks the 1d12 Handaxe, but the
+  // parser compares the 1d6 one against it, so neither is checked. The 1d12 one should be
+  it('looks weapons up by name, so same-name weapons miss the highest-damage pre-check', async () => {
+    const small = weapon('Handaxe', '1d6')
+    const large = weapon('Handaxe', '1d12')
+    large.id = 'handaxe-2'
+    const [monsters] = await prepareMonsters([actor('Berserker', [small, large])])
+    expect(monsters.berserker.weapons['handaxe'].useButtonValue).toBe('')
+    expect(monsters.berserker.weapons['handaxe-2'].useButtonValue).toBe('')
+  })
+
+  it('adds the flattened description when showMultiattackDescription is on', async () => {
+    settings.showMultiattackDescription = true
+    const [monsters] = await prepareMonsters([troll()])
+    expect(monsters.troll.multiattackDesc).toBe('The troll makes three attacks: one with its bite and two with its claws.')
+  })
+
+  it('uses 1 attack and checks nothing with auto-detect off', async () => {
+    settings.autoDetectMultiattacks = 0
+    expect(await detect(troll())).toEqual({ Bite: [1, false], Claw: [1, false] })
+  })
+
+  it('counts attacks but checks nothing with auto-detect set to counts only', async () => {
+    settings.autoDetectMultiattacks = 1
+    expect(await detect(troll())).toEqual({ Bite: [1, false], Claw: [2, false] })
+  })
+
+  it('keeps the previous checkboxes when asked to', async () => {
+    const oldMonsters = { troll: { weapons: { bite: { useButtonValue: '' }, claw: { useButtonValue: 'checked' } } } }
+    const [monsters] = await prepareMonsters([troll()], true, oldMonsters)
+    expect(monsters.troll.weapons.bite.useButtonValue).toBe('')
+    expect(monsters.troll.weapons.claw.useButtonValue).toBe('checked')
+  })
+
+  it('adds an unchecked versatile entry, and averages extra damage parts and flat bonuses', async () => {
+    const knight = actor('Knight', [
+      feature('Multiattack', 'The knight makes two longsword attacks.'),
+      weapon('Longsword', ['1d8 + 2', '1d6'], { versatile: 10, magicalBonus: 1 }),
+    ])
+    const [monsters] = await prepareMonsters([knight])
+    expect(await detect(knight)).toEqual({ 'Longsword': [2, true], 'Longsword (Versatile)': [2, false] })
+    expect(monsters.knight.weapons.longsword.averageDamage).toBe(11)
+  })
+
+  // a versatile entry is never pre-checked, even when its weapon is the highest-damage one
+  it('checks only the normal entry when the highest-damage weapon is versatile', async () => {
+    const sentry = actor('Sentry', [weapon('Spear', '1d6', { versatile: 8 }), weapon('Dagger', '1d4')])
+    expect(await detect(sentry)).toEqual({ 'Spear': [1, true], 'Spear (Versatile)': [1, false], 'Dagger': [1, false] })
+  })
+
+  // keepCheckboxes reads the versatile entry's state from the normal entry's key, so a
+  // checked normal entry checks the versatile one too. The versatile entry should keep
+  // its own state: ''
+  it('copies the normal entry\'s kept checkbox to the versatile entry', async () => {
+    const knight = actor('Knight', [
+      feature('Multiattack', 'The knight makes two longsword attacks.'),
+      weapon('Longsword', '1d8 + 2', { versatile: 10 }),
+    ])
+    const oldMonsters = { knight: { weapons: { 'longsword': { useButtonValue: 'checked' }, 'longsword (Versatile)': { useButtonValue: '' } } } }
+    const [monsters] = await prepareMonsters([knight], true, oldMonsters)
+    expect(monsters.knight.weapons['longsword'].useButtonValue).toBe('checked')
+    expect(monsters.knight.weapons['longsword (Versatile)'].useButtonValue).toBe('checked')
+  })
+
+  // the versatile entry's damage text uses the versatile formula, but its average is the
+  // normal entry's. Its own average, from 1d10 + 1 and 1d6, would be 10. (test/setup.js
+  // stubs dnd5e's simplifyRollFormula, so the text's formulas aren't simplified)
+  it('shows the versatile damage text with the normal entry\'s average damage', async () => {
+    const knight = actor('Knight', [
+      feature('Multiattack', 'The knight makes two longsword attacks.'),
+      weapon('Longsword', ['1d8 + 2', '1d6'], { versatile: 10, magicalBonus: 1 }),
+    ])
+    const [monsters] = await prepareMonsters([knight])
+    const versatile = monsters.knight.weapons['longsword (Versatile)']
+    expect(versatile.weaponDamageText).toMatch(/^1d10 .* Slashing<br>1d6 Slashing$/)
+    expect(versatile.averageDamage).toBe(11)
+  })
+
+  it.each([
+    [{ value: 20, long: 60, units: 'ft' }, '20/60 ft.'],
+    [{ value: 10, units: 'ft' }, '10 ft.'],
+    [{ units: 'touch' }, 'Touch'],
+    [{ units: 'self' }, 'Self'],
+    [{ units: 'spec' }, '-'],
+  ])('shows range %o as %s', async (range, text) => {
+    const hunter = actor('Hunter', [weapon('Net', '1d4', { range })])
+    const [monsters] = await prepareMonsters([hunter])
+    expect(monsters.hunter.weapons.net.weaponRange).toBe(text)
+  })
+})
