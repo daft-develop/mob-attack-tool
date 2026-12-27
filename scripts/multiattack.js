@@ -45,108 +45,7 @@ export function getMultiattackFromActor(weaponData, desc) {
 
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
-    // The opening clause gives the total and, optionally, the kind of attacks
-    const head = desc.match(headPattern)
-    // without a number of attacks there is nothing to count
-    if (!head) return multiattack
-    const [, numberWord, kind = ``] = head
-    const name = weaponName.toLowerCase()
-    let attackType = ``
-    if (kind === `melee` || kind === `ranged`) {
-      // offering the other kind too ("Or the captain makes two ranged attacks") is a choice
-      const otherKind = kind === `melee` ? `ranged` : `melee`
-      attackType = desc.includes(`${otherKind} attacks`) ? `choose` : kind
-    }
-    else if (kind === name || kind === `${name}s`) {
-      attackType = `specific`
-    }
-    const numAttacksTotal = dictStrNum[numberWord]
-    // a melee, ranged or weapon head gives its number to this weapon, unless the rest says otherwise
-    let numAttacksWeapon = attackType !== `` ? numAttacksTotal : 0
-
-    // Next detect specific number of attacks of this weapon, from the rest of the text
-    // (This is the complicated / messy part.)
-    let remainingWords = desc.slice(head.index + head[0].length).split(' ').reverse()
-
-    if (remainingWords.length < 3) {
-      // the attack activity's actionType: mwak, rwak, msak or rsak
-      const actionType = getActivityFromItem(weaponData)?.actionType
-      if (attackType === `melee`) {
-        if (![`mwak`, `msak`].includes(actionType)) {
-          attackType = `choose`
-          numAttacksWeapon = 1
-        }
-      }
-      else if (attackType === `ranged`) {
-        if (![`rwak`, `rsak`].includes(actionType)) {
-          attackType = `choose`
-          numAttacksWeapon = 1
-        }
-      }
-    }
-
-    let weaponDetected = false
-    let twiceAtEnd = false
-    // the weapon's name, and its plural, split into words
-    const weaponWords = weaponName.toLowerCase().split(' ')
-    const pluralWords = `${weaponName.toLowerCase()}s`.split(' ')
-
-    // Step backwards through multiattack description
-    for (let word of remainingWords) {
-      // homogenize words to simplify detection
-      word = word.toLowerCase()
-      for (let ip of interpunction) {
-        if (word.endsWith(ip)) word = word.slice(0, word.indexOf(ip))
-      }
-
-      // check if description ends with 'twice' (a rare exception)
-      if (word === 'twice') {
-        twiceAtEnd = true
-      }
-
-      // detect weapon
-      if (weaponWords.includes(word) || pluralWords.includes(word)) {
-        weaponDetected = true
-      }
-
-      // detect possibility of choosing what kind of multiattack to use
-      if (weaponDetected) {
-        if (optionKeywordsSingle.includes(word)) {
-          attackType = `choose`
-          if (twiceAtEnd) {
-            numAttacksWeapon = 2
-            break
-          }
-        }
-      }
-
-      // match text number to actual value for number of attacks
-      if (weaponDetected && dictStrNum[word]) {
-        numAttacksWeapon = dictStrNum[word]
-        break
-      }
-    }
-
-    let typeArray = []
-    let numWeaponsInventory = actorData.items.filter(w => w.type === 'weapon').length
-    if (attackType !== ``) {
-      if (attackType === `melee`) {
-        typeArray = [`simpleM`, `martialM`]
-      }
-      else if (attackType === `ranged`) {
-        typeArray = [`simpleR`, `martialR`]
-      }
-      // weapon types such as simpleM; dnd5e 4 moved them from system.weaponType
-      numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.type?.value)).length
-    }
-
-    // either return the specific or total number of multiattacks
-    if (numAttacksWeapon !== 0) {
-      multiattack = [(numWeaponsInventory === numAttacksWeapon && numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksWeapon, (attackType !== `choose`) ? true : false]
-    }
-    else if (weaponDetected) {
-      multiattack = [(numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksTotal, (attackType !== `choose`) ? true : false]
-    }
+    multiattack = parseMultiattack(weaponData, desc) ?? multiattack
   }
   // Extra Attack works with the Attack action, and casting a spell is another action (SRD 5.1
   // and 5.2), so spells keep their count; features that swap an attack for a cantrip aren't read
@@ -171,6 +70,121 @@ export function getMultiattackFromActor(weaponData, desc) {
     }
   }
   return multiattack
+}
+
+/**
+ * Number of attacks a weapon gets from Multiattack text, and whether to check it
+ * @param {Item5e} weaponData - the weapon, an item on its actor
+ * @param {string} desc - the flattened Multiattack description
+ * @returns {[number, boolean]|undefined} the number of attacks and whether the weapon is pre-checked,
+ *   or undefined when the text doesn't count this weapon's attacks
+ */
+function parseMultiattack(weaponData, desc) {
+  const weaponName = weaponData.name
+  const actorData = weaponData.actor
+  // The opening clause gives the total and, optionally, the kind of attacks
+  const head = desc.match(headPattern)
+  // without a number of attacks there is nothing to count
+  if (!head) return undefined
+  const [, numberWord, kind = ``] = head
+  const name = weaponName.toLowerCase()
+  let attackType = ``
+  if (kind === `melee` || kind === `ranged`) {
+    // offering the other kind too ("Or the captain makes two ranged attacks") is a choice
+    const otherKind = kind === `melee` ? `ranged` : `melee`
+    attackType = desc.includes(`${otherKind} attacks`) ? `choose` : kind
+  }
+  else if (kind === name || kind === `${name}s`) {
+    attackType = `specific`
+  }
+  const numAttacksTotal = dictStrNum[numberWord]
+  // a melee, ranged or weapon head gives its number to this weapon, unless the rest says otherwise
+  let numAttacksWeapon = attackType !== `` ? numAttacksTotal : 0
+
+  // Next detect specific number of attacks of this weapon, from the rest of the text
+  // (This is the complicated / messy part.)
+  let remainingWords = desc.slice(head.index + head[0].length).split(' ').reverse()
+
+  if (remainingWords.length < 3) {
+    // the attack activity's actionType: mwak, rwak, msak or rsak
+    const actionType = getActivityFromItem(weaponData)?.actionType
+    if (attackType === `melee`) {
+      if (![`mwak`, `msak`].includes(actionType)) {
+        attackType = `choose`
+        numAttacksWeapon = 1
+      }
+    }
+    else if (attackType === `ranged`) {
+      if (![`rwak`, `rsak`].includes(actionType)) {
+        attackType = `choose`
+        numAttacksWeapon = 1
+      }
+    }
+  }
+
+  let weaponDetected = false
+  let twiceAtEnd = false
+  // the weapon's name, and its plural, split into words
+  const weaponWords = weaponName.toLowerCase().split(' ')
+  const pluralWords = `${weaponName.toLowerCase()}s`.split(' ')
+
+  // Step backwards through multiattack description
+  for (let word of remainingWords) {
+    // homogenize words to simplify detection
+    word = word.toLowerCase()
+    for (let ip of interpunction) {
+      if (word.endsWith(ip)) word = word.slice(0, word.indexOf(ip))
+    }
+
+    // check if description ends with 'twice' (a rare exception)
+    if (word === 'twice') {
+      twiceAtEnd = true
+    }
+
+    // detect weapon
+    if (weaponWords.includes(word) || pluralWords.includes(word)) {
+      weaponDetected = true
+    }
+
+    // detect possibility of choosing what kind of multiattack to use
+    if (weaponDetected) {
+      if (optionKeywordsSingle.includes(word)) {
+        attackType = `choose`
+        if (twiceAtEnd) {
+          numAttacksWeapon = 2
+          break
+        }
+      }
+    }
+
+    // match text number to actual value for number of attacks
+    if (weaponDetected && dictStrNum[word]) {
+      numAttacksWeapon = dictStrNum[word]
+      break
+    }
+  }
+
+  let typeArray = []
+  let numWeaponsInventory = actorData.items.filter(w => w.type === 'weapon').length
+  if (attackType !== ``) {
+    if (attackType === `melee`) {
+      typeArray = [`simpleM`, `martialM`]
+    }
+    else if (attackType === `ranged`) {
+      typeArray = [`simpleR`, `martialR`]
+    }
+    // weapon types such as simpleM; dnd5e 4 moved them from system.weaponType
+    numWeaponsInventory = actorData.items.filter(w => typeArray.includes(w.system.type?.value)).length
+  }
+
+  // either return the specific or total number of multiattacks
+  if (numAttacksWeapon !== 0) {
+    return [(numWeaponsInventory === numAttacksWeapon && numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksWeapon, (attackType !== `choose`) ? true : false]
+  }
+  if (weaponDetected) {
+    return [(numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksTotal, (attackType !== `choose`) ? true : false]
+  }
+  return undefined
 }
 
 /**
