@@ -40,6 +40,11 @@ describe('flattenMultiExtraDesc', () => {
     expect(await flattenMultiExtraDesc(actor)).toBe('The ogre makes two attacks: one with its club & one bite.')
   })
 
+  it('separates paragraphs and line breaks with a space', async () => {
+    const actor = makeActor([multiattack('<p>The ogre makes two attacks.</p><p>Or it makes one<br>bite.</p>')])
+    expect(await flattenMultiExtraDesc(actor)).toBe('The ogre makes two attacks. Or it makes one bite.')
+  })
+
   it('reads an Extra Attack item', async () => {
     const actor = makeActor([{ name: 'Extra Attack', system: { description: { value: '<p>Attack twice.</p>' } } }])
     expect(await flattenMultiExtraDesc(actor)).toBe('Attack twice.')
@@ -62,7 +67,7 @@ describe('getMultiattackFromActor', () => {
 describe('parseMultiattackText', () => {
   it('reads the opening clause and the weapon parts after it, in lower case', () => {
     expect(parseMultiattackText('The bear makes three attacks: one with its Bite and two with its claws.')).toEqual({
-      main: { total: 3, kind: '', parts: [{ name: 'bite', count: 1, afterOr: false }, { name: 'claws', count: 2, afterOr: false }] },
+      main: { total: 3, kind: '', parts: [{ name: 'bite', count: 1, choice: false }, { name: 'claws', count: 2, choice: false }], limits: [] },
       alternatives: [],
       substitutes: [],
     })
@@ -70,37 +75,53 @@ describe('parseMultiattackText', () => {
 
   it('reads the kind of attacks and a weapon without a count', () => {
     expect(parseMultiattackText('The knight makes two melee attacks with its longsword.').main)
-      .toEqual({ total: 2, kind: 'melee', parts: [{ name: 'longsword', count: undefined, afterOr: false }] })
+      .toEqual({ total: 2, kind: 'melee', parts: [{ name: 'longsword', count: undefined, choice: false }], limits: [] })
   })
 
   it('skips a lead-in before the opening clause', () => {
     expect(parseMultiattackText('While in its hybrid form, the shifter makes two attacks with its claws.').main)
-      .toEqual({ total: 2, kind: '', parts: [{ name: 'claws', count: undefined, afterOr: false }] })
+      .toEqual({ total: 2, kind: '', parts: [{ name: 'claws', count: undefined, choice: false }], limits: [] })
   })
 
-  it('marks weapons after an "or" and keeps a parenthetical out of the name', () => {
+  it('marks the weapons an "or" joins as a choice and keeps a parenthetical out of the name', () => {
     expect(parseMultiattackText('The ogre makes two attacks, either with its fists (ogre form only) or its club.').main.parts).toEqual([
-      { name: 'fists', count: undefined, afterOr: false },
-      { name: 'club', count: undefined, afterOr: true },
+      { name: 'fists', count: undefined, choice: true },
+      { name: 'club', count: undefined, choice: true },
     ])
   })
 
   it('splits off an "or uses ... twice" alternative', () => {
     const parsed = parseMultiattackText('The genie makes two sword attacks or uses its Fire Bolt twice.')
-    expect(parsed.main).toEqual({ total: 2, kind: 'sword', parts: [] })
-    expect(parsed.alternatives).toEqual([{ total: undefined, kind: '', parts: [{ name: 'fire bolt', count: 2, afterOr: false }] }])
+    expect(parsed.main).toEqual({ total: 2, kind: 'sword', parts: [], limits: [] })
+    expect(parsed.alternatives).toEqual([{ total: undefined, kind: '', parts: [{ name: 'fire bolt', count: 2, choice: false }], limits: [] }])
   })
 
   it('splits off an "Or ..." sentence as an alternative', () => {
     const parsed = parseMultiattackText('The scout makes two melee attacks: two with its sword. Or the scout makes two ranged attacks with its bow.')
-    expect(parsed.main).toEqual({ total: 2, kind: 'melee', parts: [{ name: 'sword', count: 2, afterOr: false }] })
-    expect(parsed.alternatives).toEqual([{ total: 2, kind: 'ranged', parts: [{ name: 'bow', count: undefined, afterOr: false }] }])
+    expect(parsed.main).toEqual({ total: 2, kind: 'melee', parts: [{ name: 'sword', count: 2, choice: false }], limits: [] })
+    expect(parsed.alternatives).toEqual([{ total: 2, kind: 'ranged', parts: [{ name: 'bow', count: undefined, choice: false }], limits: [] }])
   })
 
   it('reads a weapon that may replace an attack', () => {
     const parsed = parseMultiattackText('The fiend makes two attacks: two with its claws. It can use Fire Bolt in place of any attack.')
-    expect(parsed.substitutes).toEqual(['fire bolt'])
-    expect(parsed.main.parts).toEqual([{ name: 'claws', count: 2, afterOr: false }])
+    expect(parsed.substitutes).toEqual([{ name: 'fire bolt', one: false, of: '' }])
+    expect(parsed.main.parts).toEqual([{ name: 'claws', count: 2, choice: false }])
+  })
+
+  it('reads which attacks a substitute may replace, and whether only one', () => {
+    expect(parseMultiattackText('The wight makes two attacks: two with its sword. It can use its Life Drain in place of one sword attack.').substitutes)
+      .toEqual([{ name: 'life drain', one: true, of: 'sword' }])
+    expect(parseMultiattackText('The wyvern makes two attacks: two with its bite. It can use its claws in place of one other attack.').substitutes)
+      .toEqual([{ name: 'claws', one: true, of: '' }])
+  })
+
+  it('reads a limit on one weapon, without making it a part', () => {
+    expect(parseMultiattackText('The boar makes two attacks, only one of which can be with its tusks.').main)
+      .toEqual({ total: 2, kind: '', parts: [], limits: [{ name: 'tusks', max: 1 }] })
+  })
+
+  it('reads a limit on every weapon', () => {
+    expect(parseMultiattackText('The scout makes two melee attacks, each one with a different weapon.').main.maxEach).toBe(1)
   })
 
   it('has no total without a number word before "attacks"', () => {
