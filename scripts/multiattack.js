@@ -60,6 +60,9 @@ const formSentencePattern = /^in [a-z' -]+ form,/
 const bareOrPattern = new RegExp(`^ or (?!(?:its|uses?|makes?|${numberWords})\\b)([a-z][a-z' -]*?)(?: \\([^)]*\\))?${partEnd}`)
 // A limit on one weapon: "only one of which can be with its tusks", "... can be a bite attack"
 const limitPattern = /,? only one of which can be (?:with its |an? )?([a-z][a-z' -]*?)(?: attack)?(?=[,.:;]|$)/
+// SRD 5.2: the weapons that make the attacks, in any mix: "makes two attacks, using scimitar
+// or shortbow in any combination", "... using bite, claw, or harpoon ..."
+const usingPattern = /,? using (?:its )?([a-z][a-z' ,-]*?) in any combination/
 // A limit on every weapon: "each one with a different weapon"
 const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 // A sentence that lets a weapon replace an attack: "It can use Hurl Flame in place of any
@@ -193,6 +196,9 @@ function parseOption(text) {
   // a limit names a weapon with "its", so take it out before reading the parts
   const limit = rest.match(limitPattern)
   if (limit) rest = rest.slice(0, limit.index) + rest.slice(limit.index + limit[0].length)
+  // so is a "using ... in any combination" list, whose weapons share the option's attacks
+  const using = rest.match(usingPattern)
+  if (using) rest = rest.slice(0, using.index) + rest.slice(using.index + using[0].length)
   // each part, in text order, and whether an "or" stands between it and the part before it
   const matches = [partPattern, ...specialPartPatterns].flatMap(pattern => [...rest.matchAll(pattern)])
     .sort((a, b) => a.index - b.index)
@@ -216,6 +222,9 @@ function parseOption(text) {
     count,
     choice: orBefore || found[i + 1]?.orBefore === true,
   }))
+  if (using) {
+    for (const name of splitWeaponList(using[1])) parts.push({ name, count: undefined, choice: true })
+  }
   return {
     total: dictStrNum[head?.[1]],
     kind: head?.[2] ?? ``,

@@ -128,6 +128,14 @@ describe('parseMultiattackText', () => {
     expect(parseMultiattackText('The hydra makes as many bite attacks as it has heads.').main.total).toBeUndefined()
   })
 
+  it('reads the weapons of a "using ... in any combination" list as a choice, with or without "its"', () => {
+    const choice = names => names.map(name => ({ name, count: undefined, choice: true }))
+    expect(parseMultiattackText('The merrow makes two attacks, using bite, claw, or harpoon in any combination.').main)
+      .toMatchObject({ total: 2, parts: choice(['bite', 'claw', 'harpoon']) })
+    expect(parseMultiattackText('The beast makes two attacks, using its claw or bite in any combination.').main.parts)
+      .toEqual(choice(['claw', 'bite']))
+  })
+
   it('reads a list of "<number> <weapon> attack" clauses, but not a share of the attacks', () => {
     expect(parseMultiattackText('The chimera makes one ram attack, one bite attack, and one claw attack.').main.parts)
       .toEqual([{ name: 'bite', count: 1, choice: false }, { name: 'claw', count: 1, choice: false }])

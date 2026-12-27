@@ -177,7 +177,8 @@ const srd52Multiattacks = [
     expected: { Bite: [1, true] },
   },
   {
-    // dnd5eDesc typo: "Hammer Throwin any combination"; read the same
+    // dnd5eDesc typo: "Hammer Throwin any combination", so no "using" list is read; with only
+    // these two weapons, the any-weapon fallback gives the same result
     monster: 'Fire Giant',
     desc: 'The giant makes two attacks, using Flame Sword or Hammer Throw in any combination.',
     dnd5eDesc: 'The fire giant makes two attacks, using Flame Sword or Hammer Throwin any combination.',
@@ -193,13 +194,14 @@ const srd52Multiattacks = [
     expected: { 'Fiery Bolt': [2, true], 'Bladed Arm': [2, false] },
   },
   {
-    // "replace one attack with a Bite attack" gives the bite every attack instead of one.
+    // "replace one attack with a Bite attack" isn't read as a substitute, so the bite deals
+    // more than either weapon but stays unchecked.
     // dnd5eDesc typo: "The weretiger two attacks", no "makes"; read the same
     monster: 'Weretiger',
     desc: 'The weretiger makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.',
     dnd5eDesc: 'The weretiger two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.',
     weapons: [['Longbow (Humanoid or Hybrid Form Only)', '2d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }], ['Bite (Tiger or Hybrid Form Only)', '2d8 + 3'], ['Scratch', '2d6 + 3']],
-    expected: { 'Longbow (Humanoid or Hybrid Form Only)': [2, false], 'Bite (Tiger or Hybrid Form Only)': [2, true], 'Scratch': [2, false] },
+    expected: { 'Longbow (Humanoid or Hybrid Form Only)': [2, true], 'Bite (Tiger or Hybrid Form Only)': [1, false], 'Scratch': [2, false] },
     srdReading: { 'Longbow (Humanoid or Hybrid Form Only)': [1, true], 'Bite (Tiger or Hybrid Form Only)': [1, true], 'Scratch': [2, false] },
   },
   {
@@ -283,29 +285,26 @@ const srd52Multiattacks = [
     expected: { 'Claw': [2, true], 'Snake Hair': [1, true], 'Poison Ray': [3, false] },
   },
   {
-    // "using X or Y in any combination" followed by "replace one attack with a use of
-    // Spellcasting": the choice loses its count
+    // "using X or Y in any combination", then "replace one attack with a use of
+    // Spellcasting", which isn't an attack item
     monster: 'Cloud Giant',
     desc: 'The giant makes two attacks, using Thunderous Mace or Thundercloud in any combination. It can replace one attack with a use of Spellcasting to cast Fog Cloud.',
     weapons: [['Thunderous Mace', ['3d8 + 8', '2d6'], { weaponType: 'simpleM' }], ['Thundercloud', '3d6 + 8', { attackType: 'ranged' }]],
-    expected: { 'Thunderous Mace': [1, true], 'Thundercloud': [1, false] },
-    srdReading: { 'Thunderous Mace': [2, true], 'Thundercloud': [2, false] },
+    expected: { 'Thunderous Mace': [2, true], 'Thundercloud': [2, false] },
   },
   {
     // the same, with "a use of Infernal Tail"
     monster: 'Horned Devil',
     desc: 'The devil makes three attacks, using Searing Fork or Hurl Flame in any combination. It can replace one attack with a use of Infernal Tail.',
     weapons: [['Searing Fork', ['2d8 + 6', '2d8']], ['Hurl Flame', '5d8 + 4', { attackType: 'ranged' }]],
-    expected: { 'Searing Fork': [1, false], 'Hurl Flame': [1, true] },
-    srdReading: { 'Searing Fork': [3, false], 'Hurl Flame': [3, true] },
+    expected: { 'Searing Fork': [3, false], 'Hurl Flame': [3, true] },
   },
   {
     // the same, with "a use of Life Drain"; the two weapons deal the same, so the first wins
     monster: 'Wight',
     desc: 'The wight makes two attacks, using Necrotic Sword or Necrotic Bow in any combination. It can replace one attack with a use of Life Drain.',
     weapons: [['Necrotic Sword', ['1d8 + 2', '1d8']], ['Necrotic Bow', ['1d8 + 2', '1d8'], { weaponType: 'martialR', attackType: 'ranged' }]],
-    expected: { 'Necrotic Sword': [1, true], 'Necrotic Bow': [1, false] },
-    srdReading: { 'Necrotic Sword': [2, true], 'Necrotic Bow': [2, false] },
+    expected: { 'Necrotic Sword': [2, true], 'Necrotic Bow': [2, false] },
   },
   {
     // "replace one attack with a Tail attack": the tail deals more than a spear, but the
@@ -317,19 +316,20 @@ const srd52Multiattacks = [
     srdReading: { 'Tail': [1, true], 'Ice Spear': [2, true] },
   },
   {
-    // the gore deals less than a javelin, so stays unchecked, but with every attack instead of one
+    // the gore, which isn't in the "using" list, deals less than a javelin, so it stays
+    // unchecked with one attack
     monster: 'Wereboar',
     desc: 'The wereboar makes two attacks, using Javelin or Tusk in any combination. It can replace one attack with a Gore attack.',
     weapons: [['Javelin (Humanoid or Hybrid Form Only)', '3d6 + 3', { weaponType: 'simpleM' }], ['Gore  (Boar or Hybrid Form Only)', '2d8 + 3'], ['Tusk (Boar or Hybrid Form Only)', '2d6 + 3']],
-    expected: { 'Javelin (Humanoid or Hybrid Form Only)': [2, true], 'Gore  (Boar or Hybrid Form Only)': [2, false], 'Tusk (Boar or Hybrid Form Only)': [2, false] },
-    srdReading: { 'Javelin (Humanoid or Hybrid Form Only)': [2, true], 'Gore  (Boar or Hybrid Form Only)': [1, false], 'Tusk (Boar or Hybrid Form Only)': [2, false] },
+    expected: { 'Javelin (Humanoid or Hybrid Form Only)': [2, true], 'Gore  (Boar or Hybrid Form Only)': [1, false], 'Tusk (Boar or Hybrid Form Only)': [2, false] },
   },
   {
-    // "one Bite attack and three other attacks, using Claw or Tail": the choice loses its count
+    // "one Bite attack and three other attacks, using Claw or Tail": the choice takes the
+    // bite's count, not the three other attacks
     monster: 'Tarrasque',
     desc: 'The tarrasque makes one Bite attack and three other attacks, using Claw or Tail in any combination.',
     weapons: [['Bite', '4d12 + 10'], ['Claw', '4d8 + 10'], ['Tail', '3d8 + 10']],
-    expected: { Bite: [1, true], Claw: [1, false], Tail: [1, false] },
+    expected: { Bite: [1, true], Claw: [1, true], Tail: [1, false] },
     srdReading: { Bite: [1, true], Claw: [3, true], Tail: [3, false] },
   },
   {
