@@ -35,8 +35,11 @@ const partPattern = new RegExp(`(?:\\b(${numberWords}) (?:attacks? )?)?(?:with )
 // Each gives the same groups as partPattern: number, weapon words, "twice"
 const specialPartPatterns = [
   // SRD 5.1 Xorn: "makes three claw attacks and one bite attack", a second
-  // "<number> <weapon> attack" clause after the opening one
-  new RegExp(`\\band (${numberWords}) ([a-z][a-z' -]*?) attacks?()\\b`, 'g'),
+  // "<number> <weapon> attack" clause after the opening one. SRD 5.2 lists more of them
+  // ("one ram attack, one bite attack, and one claw attack") and may repeat the verb
+  // (Roper: "makes two tentacle attacks, uses reel, and makes two bite attacks"). Not a share
+  // of the attacks: "three attacks, two of which can be shield bash attacks"
+  new RegExp(`(?:,|\\band)(?: and)?(?: makes)? (${numberWords}) (?!of\\b)([a-z][a-z' -]*?) attacks?()\\b`, 'g'),
   // SRD 5.1 Behir: "one with its bite and one to constrict", an attack named by its verb
   new RegExp(`\\b(${numberWords}) to ([a-z][a-z' -]*?)()${partEnd}`, 'g'),
   // SRD 5.1 Veteran: "If it has a shortsword drawn, it can also make a shortsword attack",

@@ -213,21 +213,18 @@ const srd52Multiattacks = [
     expected: { 'Poison Jab': [1, true], 'Web Bolt (Spider Only)': [1, false] },
   },
   {
-    // a list of three, "one X, one Y, and one Z": the middle weapon is missed. Fire Breath
-    // isn't an attack item
+    // a list of three, "one X, one Y, and one Z". Fire Breath isn't an attack item
     monster: 'Chimera',
     desc: 'The chimera makes one Ram attack, one Bite attack, and one Claw attack. It can replace the Claw attack with a use of Fire Breath if available.',
     weapons: [['Bite', '2d6 + 4'], ['Claw', '1d6 + 4'], ['Ram', '1d12 + 4']],
-    expected: { Bite: [1, false], Claw: [1, true], Ram: [1, true] },
-    srdReading: { Bite: [1, true], Claw: [1, true], Ram: [1, true] },
+    expected: { Bite: [1, true], Claw: [1, true], Ram: [1, true] },
   },
   {
-    // a list of three: the middle weapon is missed
+    // a list of three, with two of the middle weapon
     monster: 'Pit Fiend',
     desc: 'The pit fiend makes one Bite attack, two Devilish Claw attacks, and one Fiery Mace attack.',
     weapons: [['Bite', '3d6 + 8'], ['Devilish Claw', '4d8 + 8'], ['Fiery Mace', ['4d6 + 8', '6d6'], { weaponType: 'simpleM' }]],
-    expected: { 'Bite': [1, true], 'Devilish Claw': [1, false], 'Fiery Mace': [1, true] },
-    srdReading: { 'Bite': [1, true], 'Devilish Claw': [2, true], 'Fiery Mace': [1, true] },
+    expected: { 'Bite': [1, true], 'Devilish Claw': [2, true], 'Fiery Mace': [1, true] },
   },
   {
     // dnd5eDesc typo: "2" instead of "two"; the count isn't read, so Pincer gets 1 attack
@@ -336,13 +333,12 @@ const srd52Multiattacks = [
     srdReading: { Bite: [1, true], Claw: [3, true], Tail: [3, false] },
   },
   {
-    // "uses Reel, and makes two Bite attacks": the second count is missed. Tentacle isn't
-    // an attack item
+    // "uses Reel, and makes two Bite attacks", a second clause with its own verb. Tentacle
+    // isn't an attack item
     monster: 'Roper',
     desc: 'The roper makes two Tentacle attacks, uses Reel, and makes two Bite attacks.',
     weapons: [['Bite', '3d8 + 4']],
-    expected: { Bite: [1, true] },
-    srdReading: { Bite: [2, true] },
+    expected: { Bite: [2, true] },
   },
 ]
 

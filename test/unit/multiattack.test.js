@@ -128,6 +128,11 @@ describe('parseMultiattackText', () => {
     expect(parseMultiattackText('The hydra makes as many bite attacks as it has heads.').main.total).toBeUndefined()
   })
 
+  it('reads a list of "<number> <weapon> attack" clauses, but not a share of the attacks', () => {
+    expect(parseMultiattackText('The chimera makes one ram attack, one bite attack, and one claw attack.').main.parts)
+      .toEqual([{ name: 'bite', count: 1, choice: false }, { name: 'claw', count: 1, choice: false }])
+    expect(parseMultiattackText('The knight makes three attacks, two of which can be shield bash attacks.').main.parts).toEqual([])
+  })
   it('leaves out an alternative with a condition, but not for a condition in a later sentence', () => {
     expect(parseMultiattackText('The golem makes two slam attacks, or it makes three slam attacks if it used hasten.').alternatives).toEqual([])
     expect(parseMultiattackText('The ogre makes two greatclub attacks or two javelin attacks. If it has a shortsword drawn, it can also make a shortsword attack.').alternatives)
