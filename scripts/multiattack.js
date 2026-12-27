@@ -64,9 +64,13 @@ const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 // attack". The weapon, whether it replaces one attack or any, and the attacks it may replace
 const substitutePattern = /\buse (?:its )?([a-z][a-z' -]*?) in place of (one|any)(?: other)?(?: ([a-z][a-z' -]*?))? attack\b/
 // Where an alternative to the main option starts, inside a sentence: an "or" before a verb
-// ("... or uses its Hurl Flame twice") or a number ("... melee attacks or two ranged attacks",
-// "... one with its hooves or two with its longbow")
-const alternativeSplit = new RegExp(` or (?=(?:uses?|makes?|${numberWords}) )`)
+// ("... or uses its Hurl Flame twice", SRD 5.2 "..., or it makes two Hurl Flame attacks") or
+// a number ("... melee attacks or two ranged attacks", "... one with its hooves or two with
+// its longbow")
+const alternativeSplit = new RegExp(` or (?=(?:it )?(?:uses?|makes?|${numberWords}) )`)
+// An alternative that depends on something the dialog can't know, such as SRD 5.2 Clay
+// Golem's "or it makes three Slam attacks if it used Hasten this turn"; it isn't offered
+const conditionalPattern = /\bif\b/
 
 /**
  * Whether an actor has a Multiattack item
@@ -148,7 +152,8 @@ export function parseMultiattackText(desc) {
   const [main, ...inlineAlternatives] = mainSentences.join('. ').split(alternativeSplit)
   return {
     main: parseOption(main),
-    alternatives: [...inlineAlternatives, ...alternatives].map(parseOption),
+    // an inline alternative carries the main sentences after it, so only its own is checked
+    alternatives: [...inlineAlternatives, ...alternatives].filter(alt => !conditionalPattern.test(alt.split('. ')[0])).map(parseOption),
     substitutes,
   }
 }

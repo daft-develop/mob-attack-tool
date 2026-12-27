@@ -133,7 +133,7 @@ const srd52Multiattacks = [
     expected: { Bite: [1, true] },
   },
   {
-    // a conditional alternative for the same weapon keeps the plain count
+    // ", or it makes three Slam attacks if ...": a conditional alternative isn't offered
     monster: 'Clay Golem',
     desc: 'The golem makes two Slam attacks, or it makes three Slam attacks if it used Hasten this turn.',
     weapons: [['Slam', ['1d10 + 5', '1d12']]],
@@ -270,22 +270,20 @@ const srd52Multiattacks = [
     expected: { 'Greatsword': [2, false], 'Heavy Crossbow': [2, true] },
   },
   {
-    // ", or it makes two Hurl Flame attacks": "it" before "makes" hides the alternative.
-    // Two Hurl Flames (36) deal more than a claw and a tail (24)
+    // ", or it makes two Hurl Flame attacks", an alternative: two Hurl Flames (36) deal more
+    // than a claw and a tail (24)
     monster: 'Barbed Devil',
     desc: 'The devil makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks.',
     weapons: [['Claws', '2d6 + 3'], ['Tail', '2d10 + 3'], ['Hurl Flame', '5d6', { attackType: 'ranged' }]],
-    expected: { 'Claws': [1, true], 'Tail': [1, true], 'Hurl Flame': [1, false] },
-    srdReading: { 'Claws': [1, false], 'Tail': [1, false], 'Hurl Flame': [2, true] },
+    expected: { 'Claws': [1, false], 'Tail': [1, false], 'Hurl Flame': [2, true] },
   },
   {
-    // the same alternative shape; the main option deals more (40 vs 33), but the rays'
-    // count is the alternative's
+    // the same alternative shape; the main option deals more (40 vs 33), and the rays keep
+    // the alternative's count
     monster: 'Medusa',
     desc: 'The medusa makes two Claw attacks and one Snake Hair attack, or it makes three Poison Ray attacks.',
     weapons: [['Claw', '2d6 + 3'], ['Snake Hair', ['1d4 + 3', '4d6']], ['Poison Ray', '2d8 + 2', { attackType: 'ranged' }]],
-    expected: { 'Claw': [2, true], 'Snake Hair': [1, true], 'Poison Ray': [1, false] },
-    srdReading: { 'Claw': [2, true], 'Snake Hair': [1, true], 'Poison Ray': [3, false] },
+    expected: { 'Claw': [2, true], 'Snake Hair': [1, true], 'Poison Ray': [3, false] },
   },
   {
     // "using X or Y in any combination" followed by "replace one attack with a use of

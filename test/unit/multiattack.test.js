@@ -127,4 +127,10 @@ describe('parseMultiattackText', () => {
   it('has no total without a number word before "attacks"', () => {
     expect(parseMultiattackText('The hydra makes as many bite attacks as it has heads.').main.total).toBeUndefined()
   })
+
+  it('leaves out an alternative with a condition, but not for a condition in a later sentence', () => {
+    expect(parseMultiattackText('The golem makes two slam attacks, or it makes three slam attacks if it used hasten.').alternatives).toEqual([])
+    expect(parseMultiattackText('The ogre makes two greatclub attacks or two javelin attacks. If it has a shortsword drawn, it can also make a shortsword attack.').alternatives)
+      .toMatchObject([{ total: 2, kind: 'javelin' }])
+  })
 })
