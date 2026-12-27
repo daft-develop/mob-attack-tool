@@ -176,16 +176,17 @@ function getDamageText([formulas, types]) {
  * @returns {Promise<object>} Mob attack data bundle
  */
 export async function prepareMobAttack(selectedTokenIds, weapons, availableAttacks, targets, targetAC, numSelected, monsters, actorList = [], rollType = 'normal') {
-  // the dialog's weapon entries by weapon key (keys are unique across monsters), read
-  // before a loaded saved mob's monsters are prepared again with default checkboxes
+  // the dialog's weapon entries by weapon key (keys are unique across monsters)
   const weaponEntries = Object.assign({}, ...Object.values(monsters).map(monster => monster.weapons))
   let mobList = game.settings.get(moduleName, 'hiddenMobList')
   if (game.settings.get(moduleName, 'hiddenChangedMob')) {
     let mobName = game.settings.get(moduleName, 'hiddenMobName')
     let mobData = mobList[mobName]
 
-    numSelected = mobData?.numSelected ?? 0;
-    [monsters, weapons, availableAttacks] = await prepareMonsters(actorList)
+    numSelected = mobData?.numSelected ?? 0
+    // keep the dialog's monsters, which come from the same actors and so have the
+    // same keys: an exported macro assigns targets from their checkboxes and counts
+    ;[, weapons, availableAttacks] = await prepareMonsters(actorList)
   }
 
   let attacks = {}

@@ -24,7 +24,14 @@ describe('prepareMobAttack with a saved mob loaded', () => {
     const goblin = { id: 'goblin', name: 'Goblin', img: 'goblin.png', items: { contents: [] } }
     const data = await prepareMobAttack([], {}, {}, [], 12, 0, {}, [goblin, goblin])
     expect(data.numSelected).toBe(2)
-    expect(data.monsters.goblin.amount).toBe(2)
+  })
+
+  // an exported macro assigns targets from these monsters' checkboxes and counts
+  it('keeps the dialog\'s monsters, with their checkboxes and counts', async () => {
+    const goblin = { id: 'goblin', name: 'Goblin', img: 'goblin.png', items: { contents: [] } }
+    const monsters = { goblin: { amount: 2, weapons: { shortbow: { useButtonValue: 'checked', numAttack: 3 } } } }
+    const data = await prepareMobAttack([], {}, {}, [], 12, 0, monsters, [goblin, goblin])
+    expect(data.monsters).toBe(monsters)
   })
 })
 
