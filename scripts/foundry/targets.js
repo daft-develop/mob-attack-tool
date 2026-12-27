@@ -122,8 +122,10 @@ export function getSelectedTokenIds() {
  * Find the weapon an exported mob attack macro refers to
  * Looks on the selected tokens' actors first, so items added or renamed on
  * an unlinked token are found: the token the macro was exported from, when
- * it's selected, then the others. Falls back to the world actor
- * @param {{actorID: string, weaponName: string, tokenId?: string}} locator - a weaponLocators entry from the macro
+ * it's selected, then the others. Falls back to the world actor. On each, by
+ * item id first, so a weapon renamed since the export is still found, then by
+ * name, for an item added to each token on its own (a new id on every token)
+ * @param {{actorID: string, weaponName: string, weaponID: string, itemId?: string, tokenId?: string}} locator - a weaponLocators entry from the macro
  * @param {Token5e[]} [tokens] - tokens to search, the selected tokens by default
  * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
  * @returns {Item5e|undefined} the weapon, or undefined if no actor has it
@@ -131,10 +133,30 @@ export function getSelectedTokenIds() {
 export function findLocatedWeapon(locator, tokens = getSelectedTokens(), worldActors = game.actors) {
   const exportedFrom = tokens.find(token => locator.tokenId && token.id === locator.tokenId)
   if (exportedFrom) tokens = [exportedFrom, ...tokens]
-  for (const token of tokens) {
-    if (token.actor?.id !== locator.actorID) continue
-    const weapon = token.actor.items.getName(locator.weaponName)
-    if (weapon) return weapon
+  const tokenActors = tokens.map(token => token.actor).filter(actor => actor?.id === locator.actorID)
+  const itemId = getLocatorItemId(locator)
+  const byId = actor => (itemId ? actor.items.get(itemId) : undefined)
+  const byName = actor => actor.items.getName(locator.weaponName)
+  // on the tokens, an id match on any of them before a name match
+  for (const lookup of [byId, byName]) {
+    for (const actor of tokenActors) {
+      const weapon = lookup(actor)
+      if (weapon) return weapon
+    }
   }
-  return worldActors.get(locator.actorID)?.items.getName(locator.weaponName)
+  const worldActor = worldActors.get(locator.actorID)
+  return worldActor && (byId(worldActor) ?? byName(worldActor))
+}
+
+/**
+ * The item id of the weapon a weaponLocators entry refers to
+ * Macros exported now store it as itemId. Older ones (0.20.0 and earlier) only have weaponID: the
+ * item id, plus ' (Versatile)' in the exporting client's language for a versatile entry.
+ * Item ids have no spaces, so the id is weaponID up to its first space. A weaponID
+ * keyed by monster ('<monster key>-<item id>') matches no item, so the name is used
+ * @param {{weaponID?: string, itemId?: string}} locator - a weaponLocators entry from the macro
+ * @returns {string|undefined} the item id, if the locator has one
+ */
+function getLocatorItemId(locator) {
+  return locator.itemId ?? locator.weaponID?.split(' ')[0]
 }

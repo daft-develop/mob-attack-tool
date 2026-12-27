@@ -203,8 +203,9 @@ export async function prepareMobAttack(selectedTokenIds, weapons, availableAttac
         }
         attacks[key].push({ targetId: null, targetNumAttacks: availableAttacks[weaponKey] * numAttacksMultiplier })
       }
-      // tokenId (left out for world actors) finds this token group's weapon when the macro runs
-      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: key, tokenId: weaponData.actor.isToken ? weaponData.actor.token.id : undefined })
+      // itemId finds the weapon when the macro runs, even renamed (see findLocatedWeapon);
+      // tokenId (left out for world actors) finds this token group's weapon
+      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: key, itemId: weaponData.id, tokenId: weaponData.actor.isToken ? weaponData.actor.token.id : undefined })
     }
   }
   let withAdvantage = false

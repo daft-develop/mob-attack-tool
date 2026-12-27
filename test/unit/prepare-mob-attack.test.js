@@ -66,6 +66,8 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
       'goblin~2-scimitar': [{ targetId: null, targetNumAttacks: 2 }],
     })
     expect(data.weaponLocators.map(l => l.weaponID)).toEqual(['goblin-scimitar', 'goblin~2-scimitar'])
+    // the key is the dialog's; the macro finds the item by its own id
+    expect(data.weaponLocators.map(l => l.itemId)).toEqual(['scimitar', 'scimitar'])
   })
 
   it('leaves out unchecked weapons, and counts an emptied number of attacks as none', async () => {
@@ -84,7 +86,7 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
     Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-b' } })
     const monsters = { goblin: { weapons: { scimitar: entry(true) } } }
     const data = await prepareMobAttack([], { scimitar }, { scimitar: 1 }, [], 12, 1, monsters)
-    expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', tokenId: 'token-b' }])
+    expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', itemId: 'scimitar', tokenId: 'token-b' }])
   })
 
   it('counts a target\'s attacks by weapon key, and gives each checked entry one locator', async () => {
@@ -97,8 +99,8 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
       'longsword (Versatile)': [{ targetId: 't1', targetNumAttacks: 2 }],
     })
     expect(data.weaponLocators).toEqual([
-      { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword' },
-      { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword (Versatile)' },
+      { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword', itemId: 'longsword' },
+      { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword (Versatile)', itemId: 'longsword' },
     ])
   })
 })

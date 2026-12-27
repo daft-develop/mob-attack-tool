@@ -59,11 +59,9 @@ describe('getSelectedTokens', () => {
 })
 
 describe('findLocatedWeapon', () => {
-  // items.getName stand-in for an actor's item collection
-  const actorWith = (id, ...names) => {
-    const items = names.map(name => ({ id: `${id}-${name}`, name }))
-    return { id, items: { getName: name => items.find(i => i.name === name) } }
-  }
+  // stand-in for an actor's item collection: items.get by id, items.getName by name
+  const itemsOf = items => ({ get: id => items.find(i => i.id === id), getName: name => items.find(i => i.name === name) })
+  const actorWith = (id, ...names) => ({ id, items: itemsOf(names.map(name => ({ id: `${id}-${name}`, name }))) })
   const worldActors = actors => ({ get: id => actors.find(a => a.id === id) })
 
   it('finds a weapon renamed on an unlinked token, which the world actor does not have', () => {
@@ -81,7 +79,7 @@ describe('findLocatedWeapon', () => {
 
   it('prefers the selected token the macro was exported from, e.g. a token group with an edited item', () => {
     const goblinA = actorWith('goblin', 'Scimitar')
-    const goblinB = { ...actorWith('goblin', 'Scimitar'), items: { getName: name => ({ id: 'edited', name }) } }
+    const goblinB = { id: 'goblin', items: { get: () => undefined, getName: name => ({ id: 'edited', name }) } }
     const tokens = [{ id: 'a', actor: goblinA }, { id: 'b', actor: goblinB }]
     expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', tokenId: 'b' }, tokens, worldActors([])).id).toBe('edited')
     expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', tokenId: 'gone' }, tokens, worldActors([])).id).toBe('goblin-Scimitar')
@@ -99,5 +97,43 @@ describe('findLocatedWeapon', () => {
 
   it('returns undefined when neither the tokens nor the world actor have it', () => {
     expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Club' }, [{ actor: null }], worldActors([]))).toBeUndefined()
+  })
+
+  it('finds a weapon renamed since the export by its item id, on a token or the world actor', () => {
+    const renamed = { id: 'w1', name: 'Rusty Scimitar' }
+    const goblin = { id: 'goblin', items: itemsOf([renamed]) }
+    const locator = { actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'w1', itemId: 'w1' }
+    expect(findLocatedWeapon(locator, [{ actor: goblin }], worldActors([]))).toBe(renamed)
+    expect(findLocatedWeapon(locator, [], worldActors([goblin]))).toBe(renamed)
+  })
+
+  it('prefers an item id match on any selected token to a name match', () => {
+    const sameName = { id: 'other', name: 'Scimitar' }
+    const exported = { id: 'w1', name: 'Scimitar' }
+    const tokens = [{ actor: { id: 'goblin', items: itemsOf([sameName]) } }, { actor: { id: 'goblin', items: itemsOf([exported]) } }]
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', itemId: 'w1' }, tokens, worldActors([]))).toBe(exported)
+  })
+
+  it('prefers a name match on a selected token to an item id match on the world actor', () => {
+    // e.g. a weapon each token got on its own, with its own id
+    const tokenItem = { id: 'token-own', name: 'Scimitar' }
+    const worldItem = { id: 'w1', name: 'Scimitar' }
+    const weapon = findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', itemId: 'w1' },
+      [{ actor: { id: 'goblin', items: itemsOf([tokenItem]) } }], worldActors([{ id: 'goblin', items: itemsOf([worldItem]) }]))
+    expect(weapon).toBe(tokenItem)
+  })
+
+  it('reads the item id of a 0.19.0 macro from its weaponID, without the versatile suffix', () => {
+    const renamed = { id: 'w1', name: 'Rusty Longsword' }
+    const goblin = { id: 'goblin', items: itemsOf([renamed]) }
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Longsword', weaponID: 'w1' }, [{ actor: goblin }], worldActors([]))).toBe(renamed)
+    // the suffix is in the exporting client's language
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Longsword', weaponID: 'w1 (Polyvalente)' }, [{ actor: goblin }], worldActors([]))).toBe(renamed)
+  })
+
+  it('finds a weapon keyed by monster by its name when the locator has no item id', () => {
+    const scimitar = { id: 'w1', name: 'Scimitar' }
+    const goblin = { id: 'goblin', items: itemsOf([scimitar]) }
+    expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'goblin~2-w1' }, [{ actor: goblin }], worldActors([]))).toBe(scimitar)
   })
 })

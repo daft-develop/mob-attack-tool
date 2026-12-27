@@ -156,4 +156,36 @@ test.describe.serial('exported macros', () => {
     expect(command).toContain('numSelected: 2,')
     await setModuleSettings(gm, { hiddenMobList: {} })
   })
+
+  test('a macro still rolls its weapon after the weapon is renamed, and so does a 0.19.0 macro', async ({ gm }) => {
+    const name = 'MAT e2e weapon renamed after export'
+    const oldName = 'MAT e2e 0.19.0 macro'
+    macroNames.push(name, oldName)
+    await selectTokens(gm, [attackers[1]])
+    await targetTokens(gm, [target])
+    const dialog = await openMobDialog(gm)
+    await useOnlyWeapons(dialog, [await weaponId(gm, 'Skeleton', 'Longsword')])
+    await exportMacro(gm, name)
+    // the same macro as 0.19.0 exported it: its locators have no itemId or tokenId
+    await gm.evaluate(async ({ name, oldName }) => {
+      const command = game.macros.getName(name).command.replace(/,"(itemId|tokenId)":"[^"]*"/g, '')
+      await Macro.create({ name: oldName, type: 'script', command })
+    }, { name, oldName })
+    expect(await gm.evaluate(oldName => game.macros.getName(oldName).command, oldName)).not.toContain('itemId')
+
+    await gm.evaluate(async (id) => {
+      await canvas.tokens.get(id).actor.items.getName('Longsword').update({ name: 'Notched Longsword' })
+    }, attackers[1])
+    const warnings = await gm.evaluate(() => globalThis.matWarnings.length)
+    for (const macro of [name, oldName]) {
+      const since = await lastMessageId(gm)
+      await queueDice(gm, [16])
+      await runFromHotbar(gm, macro)
+      await waitForMessages(gm, since, 2)
+      const damage = (await messagesAfter(gm, since)).filter(m => m.flavor.includes('Damage Roll'))
+      expect(damage).toHaveLength(1)
+      expect(damage[0].flavor).toContain('Notched Longsword')
+    }
+    expect(await gm.evaluate(() => globalThis.matWarnings.length)).toBe(warnings)
+  })
 })
