@@ -34,15 +34,13 @@ export function getMultiattackFromActor(weaponData, desc) {
   // If attacker has only one weapon and no multiattack, autoselect it
   let multiattack = [1, actorData.items.contents.filter(isMobAttackItem).length === 1]
 
+  // Eldritch Blast fires one beam per scaling step; a Multiattack that names it may override this
+  if (weaponData.type === 'spell' && weaponName === 'Eldritch Blast') {
+    multiattack = [getScalingFactor(weaponData), false]
+  }
+
   // Otherwise, find out details about multiattack
   if (actorData.items.contents.some(i => i.name.startsWith('Multiattack'))) {
-    // Check for eldritch blast
-    if (weaponData.type === 'spell') {
-      if (weaponName === 'Eldritch Blast') {
-        multiattack = [getScalingFactor(weaponData), false]
-      }
-    }
-
     // First split multiattack description in general and specific parts
     let attackIndex = desc.indexOf(`attack`)
     let attackType = ``
@@ -165,46 +163,26 @@ export function getMultiattackFromActor(weaponData, desc) {
         multiattack = [(numWeaponsInventory === numAttacksTotal) ? 1 : numAttacksTotal, (attackType !== `choose`) ? true : false]
       }
     }
-
-    // for actors with the Extra Attack item
   }
-  else if (actorData.items.getName('Extra Attack') !== undefined) {
-    if (weaponData.type === 'spell') {
-      if (weaponName === 'Eldritch Blast') {
-        multiattack = [getScalingFactor(weaponData), false]
-      }
-    }
-    else {
+  // Extra Attack works with the Attack action, and casting a spell is another action (SRD 5.1
+  // and 5.2), so spells keep their count; features that swap an attack for a cantrip aren't read
+  else if (weaponData.type !== 'spell') {
+    // for actors with the Extra Attack item
+    if (actorData.items.getName('Extra Attack') !== undefined) {
       multiattack = [2, false]
     }
-
     // for fighters
-  }
-  else if (actorData.items.getName('Extra Attack (Fighter)') !== undefined) {
-    if (weaponData.type === 'spell') {
-      if (weaponName === 'Eldritch Blast') {
-        multiattack = [getScalingFactor(weaponData), false]
-      }
-    }
-    else {
+    else if (actorData.items.getName('Extra Attack (Fighter)') !== undefined) {
       let actorLevel = actorData.system.details.level
       if (actorLevel < 11) {
         multiattack = [2, false]
       }
-      else if (11 <= actorLevel && actorLevel < 20) {
+      else if (actorLevel < 20) {
         multiattack = [3, false]
       }
-      else if (actorLevel === 20) {
+      // level 20 and above, e.g. with epic levels
+      else if (actorLevel >= 20) {
         multiattack = [4, false]
-      }
-    }
-
-    // for actors without multiattack
-  }
-  else {
-    if (weaponData.type === 'spell') {
-      if (weaponName === 'Eldritch Blast') {
-        multiattack = [getScalingFactor(weaponData), false]
       }
     }
   }
