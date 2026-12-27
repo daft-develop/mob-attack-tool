@@ -218,6 +218,16 @@ function parseOption(text) {
 }
 
 /**
+ * The weapons a list in Multiattack text names, SRD 5.2 style: "javelin or morningstar",
+ * "bite, claw, or harpoon", "scimitar and pistol"
+ * @param {string} list - the list, in lower case
+ * @returns {string[]} the weapons as the text names them
+ */
+function splitWeaponList(list) {
+  return list.split(/,? (?:or|and) |, /)
+}
+
+/**
  * Whether Multiattack text names a weapon, by its name or an alias (weaponAliases), in the
  * singular or plural
  * @param {string} weaponName - the weapon's name; a parenthetical such as "(Oni Form Only)" is left out
@@ -269,6 +279,9 @@ function attacksInOption(weaponData, option, main) {
   if (part) return { count: part.count ?? option.total ?? main.total, choice: part.choice }
   // "two scimitar attacks"
   if (isWeapon(option.kind)) return { count: option.total, choice: false }
+  // SRD 5.2 Bugbear Stalker: "two javelin or morningstar attacks", a choice of the weapons
+  // the kind names, which detectMultiattacks fills
+  if (splitWeaponList(option.kind).some(isWeapon)) return { count: option.total, choice: true }
   // "makes two melee attacks." or "makes three attacks." names no weapon: any weapon of
   // the kind, or any weapon but a spell, may make them, a choice detectMultiattacks fills
   if (option.parts.length || option.total === undefined) return undefined

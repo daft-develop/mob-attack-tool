@@ -256,20 +256,18 @@ const srd52Multiattacks = [
     expected: { Rend: [3, true] },
   },
   {
-    // "two X or Y attacks": a choice inside the opening clause
+    // "two X or Y attacks": a choice inside the opening clause; the javelin deals more
     monster: 'Bugbear Stalker',
     desc: 'The bugbear makes two Javelin or Morningstar attacks.',
     weapons: [['Javelin', '3d6 + 3', { weaponType: 'simpleM' }], ['Morningstar', '2d8 + 3', { weaponType: 'martialM' }]],
-    expected: { Javelin: [1, true], Morningstar: [1, false] },
-    srdReading: { Javelin: [2, true], Morningstar: [2, false] },
+    expected: { Javelin: [2, true], Morningstar: [2, false] },
   },
   {
     // "two X or Y attacks", a melee and a ranged weapon
     monster: 'Warrior Veteran',
     desc: 'The warrior makes two Greatsword or Heavy Crossbow attacks.',
     weapons: [['Greatsword', '2d6 + 3', { weaponType: 'martialM' }], ['Heavy Crossbow', '2d10 + 1', { weaponType: 'martialR', attackType: 'ranged' }]],
-    expected: { 'Greatsword': [1, false], 'Heavy Crossbow': [1, true] },
-    srdReading: { 'Greatsword': [2, false], 'Heavy Crossbow': [2, true] },
+    expected: { 'Greatsword': [2, false], 'Heavy Crossbow': [2, true] },
   },
   {
     // ", or it makes two Hurl Flame attacks": "it" before "makes" hides the alternative.
