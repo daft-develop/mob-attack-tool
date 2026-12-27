@@ -1,5 +1,5 @@
 // Multiattack detection: the dialog reads the actor's Multiattack description,
-// flattened from its enriched HTML once per actor, to pre-set and pre-check weapons
+// flattened from its enriched HTML once per monster, to pre-set and pre-check weapons
 import { test, expect } from './fixtures.mjs'
 import { closeMobDialog, openMobDialog } from './dialog.mjs'
 import { deleteTokens, placeTokens, selectTokens, setModuleSettings } from './scene.mjs'
@@ -30,7 +30,7 @@ test.describe.serial('multiattack detection', () => {
     await setModuleSettings(gm, previousSettings)
   })
 
-  test('the Multiattack sets and checks the weapon, enriching the description once per actor', async ({ gm }) => {
+  test('the Multiattack sets and checks the weapon, enriching the description once per monster', async ({ gm }) => {
     // count enrichments of the Multiattack description
     await gm.evaluate(() => {
       const editor = foundry.applications.ux.TextEditor.implementation

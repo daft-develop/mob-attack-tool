@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // With midi-qol active, a mob attack passes its hits to the weapon's On Use macro.
 // The macro data's advantage/disadvantage come from the mob attack data, so the
@@ -27,7 +27,7 @@ vi.mock('../../scripts/utils.js', () => ({
 
 const { rollMobAttack } = await import('../../scripts/mobRules.js')
 const { rollMobAttackIndividually } = await import('../../scripts/individualRolls.js')
-const { callOnUseMacroForHits } = await import('../../scripts/integrations/midi-qol.js')
+const { callOnUseMacroForHits, runDamageOnlyWorkflow } = await import('../../scripts/integrations/midi-qol.js')
 
 function mobAttackData(numAttacks) {
   return {
@@ -76,6 +76,15 @@ beforeEach(() => {
   foundry.applications.handlebars = { renderTemplate: async () => '' }
   foundry.dice = { terms: { Die: class {} } }
   callOnUseMacroForHits.mockClear()
+  // skip the pauses between chat cards and damage rolls
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation((fn) => {
+    fn()
+    return 0
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('On Use macro data', () => {
@@ -97,5 +106,58 @@ describe('On Use macro data', () => {
     const hit = callOnUseMacroForHits.mock.calls[0][2]
     expect(hit.data).toBe(data)
     expect(hit.data.withAdvantage).toBe(true)
+  })
+})
+
+describe('versatile attacks on several targets', () => {
+  // the dialog's attack key for a versatile entry, with two targets
+  function versatileData() {
+    const data = mobAttackData(1)
+    data.targets.push({ targetId: 'target2', targetAC: 12 })
+    data.attacks = { 'w1 (Versatile)': [{ targetId: 'target1', targetNumAttacks: 4 }, { targetId: 'target2', targetNumAttacks: 4 }] }
+    return data
+  }
+  const versatilePerTarget = () => callOnUseMacroForHits.mock.calls.map(([, , hit]) => [hit.targetToken.id, hit.isVersatile])
+
+  it('mob rules rolls versatile damage on every target', async () => {
+    await rollMobAttack(versatileData(), 'mob2024')
+    expect(versatilePerTarget()).toEqual([['target1', true], ['target2', true]])
+  })
+
+  it('individual rolls rolls versatile damage on every target', async () => {
+    await rollMobAttackIndividually(versatileData())
+    expect(versatilePerTarget()).toEqual([['target1', true], ['target2', true]])
+  })
+})
+
+describe('midi-qol with individual damage rolls', () => {
+  // natural rolls in order: two 20s, then 16s
+  let naturals
+  beforeEach(() => {
+    game.user.getFlag = (scope, key) => (key === 'showIndividualDamageRolls' ? true : undefined)
+    naturals = [20, 20, 16]
+    globalThis.Roll = class {
+      async evaluate() {
+        const natural = naturals.shift() ?? 16
+        return { total: natural + 4, dice: [{ results: [{ result: natural }] }] }
+      }
+    }
+    runDamageOnlyWorkflow.mockClear()
+  })
+
+  it('labels the crits\' damage cards and not the normal hit\'s', async () => {
+    await rollMobAttackIndividually(mobAttackData(3))
+    const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
+    expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, true, false])
+  })
+
+  // midi-qol doesn't run them for a damage-only workflow
+  it('runs the On Use macro once per hit, with that hit\'s roll and crit', async () => {
+    const data = mobAttackData(3)
+    await rollMobAttackIndividually(data)
+    expect(callOnUseMacroForHits).toHaveBeenCalledTimes(3)
+    const hits = callOnUseMacroForHits.mock.calls.map(([, , hit]) => hit)
+    expect(hits.map(hit => [hit.numHitAttacks, hit.attackTotal, hit.isCritical])).toEqual([[1, 24, true], [1, 24, true], [1, 20, false]])
+    expect(hits[0].data).toBe(data)
   })
 })

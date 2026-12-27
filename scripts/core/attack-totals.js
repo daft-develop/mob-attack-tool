@@ -32,3 +32,21 @@ export function sumTargetAttacks(weapons) {
   }
   return { numAttacks: weapons.length, averageDamage }
 }
+
+/**
+ * How many of a target's attacks are with one weapon entry
+ * A versatile weapon has two entries, its normal one and its versatile one, which
+ * share a weaponId; each counts only its own attacks. Target entries in macros
+ * exported before entries had their own key are told apart by the suffix on their name
+ * @param {object[]} weapons - the target's weapons list, one entry per attack
+ * @param {string} weaponKey - the weapon's key
+ * @param {string} key - the entry's key: the weapon key, or with the versatile suffix
+ * @param {string} versatileSuffix - the suffix, e.g. ' (Versatile)'
+ * @returns {number} the number of the target's attacks with the entry
+ */
+export function countTargetAttacks(weapons, weaponKey, key, versatileSuffix) {
+  const versatile = key !== weaponKey
+  return weapons.filter(w => (w.key !== undefined
+    ? w.key === key
+    : w.weaponId === weaponKey && Boolean(w.weaponName?.endsWith(versatileSuffix)) === versatile)).length
+}

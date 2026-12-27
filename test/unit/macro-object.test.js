@@ -72,7 +72,10 @@ describe('quickRoll', () => {
     // the selected token's same-named Scimitar has id w9
     const scimitar = { id: 'w9', name: 'Scimitar' }
     findLocatedWeapon.mockReturnValue(scimitar)
-    getTargetData.mockResolvedValue([{ targetId: 'target1', weapons: [{ weaponId: 'w1' }, { weaponId: 'w1' }] }])
+    // the target's entries: two normal attacks and one versatile one, each counted
+    // for its own entry
+    const [normal, versatile] = [{ key: 'w1', weaponId: 'w1' }, { key: 'w1 (Versatile)', weaponId: 'w1' }]
+    getTargetData.mockResolvedValue([{ targetId: 'target1', weapons: [normal, normal, versatile] }])
 
     macroObject().quickRoll({
       weaponLocators: [
@@ -88,7 +91,7 @@ describe('quickRoll', () => {
     expect(data.weapons).toEqual({ w1: scimitar })
     expect(data.attacks).toEqual({
       'w1': [{ targetId: 'target1', targetNumAttacks: 2 }],
-      'w1 (Versatile)': [{ targetId: 'target1', targetNumAttacks: 2 }],
+      'w1 (Versatile)': [{ targetId: 'target1', targetNumAttacks: 1 }],
     })
     // every attack key resolves to a weapon, as the roll functions look it up
     for (const key of Object.keys(data.attacks)) {

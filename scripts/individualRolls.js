@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { getAttackerForHit } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
@@ -15,14 +16,12 @@ async function rollMobAttackIndividuallySuspended(data) {
   // Cycle through selected weapons
   let attackData = []
   let messageData = { messages: {} }
-  let isVersatile
-  for (let [key, value] of Object.entries(data.attacks)) {
+  for (const [attackKey, value] of Object.entries(data.attacks)) {
+    // a versatile entry's attack key is its weapon key with the suffix, for every target
+    const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
+    const isVersatile = attackKey.endsWith(versatileSuffix)
+    const key = isVersatile ? attackKey.slice(0, -versatileSuffix.length) : attackKey
     for (let j = 0; j < value.length; j++) {
-      isVersatile = false
-      if (key.endsWith(`(${game.i18n.localize('Versatile')})`.replace(' ', '-'))) {
-        isVersatile = true
-        key = key.slice(0, key.indexOf(` (${game.i18n.localize('Versatile')})`))
-      }
       const weaponData = data.weapons[key]
       const actorName = weaponData.actor.name
       const finalAttackBonus = getAttackBonus(weaponData)
@@ -253,9 +252,20 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           damageRoll = await damageRoll.evaluate()
 
           // midi-qol animates this roll itself when the workflow posts it, so don't animate it twice
-          await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(hasCrit) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
+          const workflow = await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(hasCrit) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
           // after issuing the workflow, wait until it signals complete, or 4 seconds has passed, whichever is first
           await waitForMidiRollComplete(4000)
+          // midi-qol doesn't run On Use macros for a damage-only workflow, so run them
+          // for this hit, by the token that made it
+          const attacker = getAttackerForHit(tokenAttackList, i)
+          await callOnUseMacroForHits(weaponData, workflow, {
+            data, targetToken, damageRoll, damageTypes, isVersatile,
+            numHitAttacks: 1,
+            tokenAttackList: attacker ? [attacker] : [],
+            attackRoll: successfulAttackRolls[i],
+            attackTotal: successfulAttackRolls[i]?.total,
+            isCritical: hasCrit,
+          })
         }
       }
       // midi with single condensed damage roll
