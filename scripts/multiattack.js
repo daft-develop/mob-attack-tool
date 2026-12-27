@@ -177,10 +177,11 @@ export function getMultiattackFromActor(weaponData, desc) {
       if (actorLevel < 11) {
         multiattack = [2, false]
       }
-      else if (11 <= actorLevel && actorLevel < 20) {
+      else if (actorLevel < 20) {
         multiattack = [3, false]
       }
-      else if (actorLevel === 20) {
+      // level 20 and above, e.g. with epic levels
+      else if (actorLevel >= 20) {
         multiattack = [4, false]
       }
     }

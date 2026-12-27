@@ -374,8 +374,8 @@ describe('prepareMonsters multiattack detection, corner cases', () => {
     expect(await detect(warlock)).toEqual({ 'Longsword': [2, false], 'Eldritch Blast': [2, true], 'Fire Bolt': [1, false] })
   })
 
-  // Eldritch Blast scales with character level; there's no branch past level 20
-  it.each([[5, 2, 2], [11, 3, 3], [20, 4, 4], [21, 1, 4]])('gives a level %i fighter %i weapon attacks and %i Eldritch Blast beams', async (level, attacks, beams) => {
+  // Eldritch Blast scales with character level; past level 20 a fighter keeps four attacks
+  it.each([[5, 2, 2], [11, 3, 3], [20, 4, 4], [21, 4, 4]])('gives a level %i fighter %i weapon attacks and %i Eldritch Blast beams', async (level, attacks, beams) => {
     const fighter = actor('Fighter', [
       feature('Extra Attack (Fighter)', 'You can attack twice, instead of once, whenever you take the Attack action on your turn.'),
       weapon('Longsword', '1d8'),
