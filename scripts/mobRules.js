@@ -19,15 +19,12 @@ async function rollMobAttackSuspended(data, mobRulesSetting) {
   // Cycle through selected weapons
   let attackData = []
   let messageData = { messages: {} }
-  let isVersatile
-  for (let [key, value] of Object.entries(data.attacks)) {
+  for (const [attackKey, value] of Object.entries(data.attacks)) {
+    // a versatile entry's attack key is its weapon key with the suffix, for every target
+    const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
+    const isVersatile = attackKey.endsWith(versatileSuffix)
+    const key = isVersatile ? attackKey.slice(0, -versatileSuffix.length) : attackKey
     for (let j = 0; j < value.length; j++) {
-      isVersatile = false
-      if (key.endsWith(`(${game.i18n.localize('Versatile')})`.replace(' ', '-'))) {
-        isVersatile = true
-        key = key.slice(0, key.indexOf(` (${game.i18n.localize('Versatile')})`))
-      }
-
       let targetAC = data.targets.filter(t => t.targetId === value[j].targetId)[0]?.targetAC
       const weaponData = data.weapons[key]
       const actorName = weaponData.actor.name

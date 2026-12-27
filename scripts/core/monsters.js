@@ -8,7 +8,7 @@ import { getDamageFormulaAndType } from './damage.js'
  * before monsters were split by attack items key monsters by actor id and weapons
  * by item id, which this finds the same way
  * @param {object} monsters - monster data from prepareMonsters, keyed by monster key
- * @param {string} weaponKey - the weapon's key, without the ' (Versatile)' suffix
+ * @param {string} weaponKey - the weapon's key, or a versatile entry's key with the ' (Versatile)' suffix
  * @returns {object|undefined} the monster, or undefined when none lists the weapon
  */
 export function findWeaponMonster(monsters, weaponKey) {
