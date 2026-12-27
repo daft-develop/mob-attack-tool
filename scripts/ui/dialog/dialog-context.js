@@ -3,6 +3,7 @@
 import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, getRangeText, isMobAttackItem } from '../../core/attack.js'
 import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
+import { countTargetAttacks } from '../../core/attack-totals.js'
 import { getMonsterKeys } from '../../core/monsters.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
 import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
@@ -192,15 +193,16 @@ export async function prepareMobAttack(selectedTokenIds, weapons, availableAttac
   let attacks = {}
   let weaponLocators = []
   // weapons are keyed by weapon key (see prepareMonsters); a versatile weapon has a
-  // second entry, its key with ' (Versatile)', and the targets' entries use the weapon key
+  // second entry, its key with ' (Versatile)', and each entry rolls its own attacks
   for (const [weaponKey, weaponData] of Object.entries(weapons)) {
+    const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
     const isVersatile = getAttackData(weaponData).damage.versatile != ''
-    const keys = isVersatile ? [weaponKey, `${weaponKey} (${game.i18n.localize('Versatile')})`] : [weaponKey]
+    const keys = isVersatile ? [weaponKey, weaponKey + versatileSuffix] : [weaponKey]
     for (const key of keys) {
       if (weaponEntries[key]?.useButtonValue !== 'checked') continue
       attacks[key] = []
       for (let target of targets) {
-        const targetNumAttacks = target.weapons.filter(w => w.weaponId === weaponKey).length
+        const targetNumAttacks = countTargetAttacks(target.weapons, weaponKey, key, versatileSuffix)
         if (targetNumAttacks > 0) {
           attacks[key].push({ targetId: target.targetId, targetNumAttacks })
         }

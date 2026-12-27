@@ -96,14 +96,17 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
     expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', itemId: 'scimitar', tokenId: 'token-b' }])
   })
 
-  it('counts a target\'s attacks by weapon key, and gives each checked entry one locator', async () => {
+  // a target's entries are copies of the dialog's, one per attack (see getTargetData)
+  it('counts a target\'s attacks by entry, and gives each checked entry one locator', async () => {
     const weapons = { longsword: item('longsword', 'Longsword', 'knight', true) }
     const monsters = { knight: { weapons: { 'longsword': entry(true), 'longsword (Versatile)': entry(true) } } }
-    const targets = [{ targetId: 't1', weapons: [{ weaponId: 'longsword' }, { weaponId: 'longsword' }, { weaponId: 'other' }] }]
+    const normal = { key: 'longsword', weaponId: 'longsword' }
+    const versatile = { key: 'longsword (Versatile)', weaponId: 'longsword' }
+    const targets = [{ targetId: 't1', weapons: [normal, normal, versatile, { key: 'other', weaponId: 'other' }] }]
     const data = await prepareMobAttack([], weapons, { longsword: 1 }, targets, 12, 1, monsters)
     expect(data.attacks).toEqual({
       'longsword': [{ targetId: 't1', targetNumAttacks: 2 }],
-      'longsword (Versatile)': [{ targetId: 't1', targetNumAttacks: 2 }],
+      'longsword (Versatile)': [{ targetId: 't1', targetNumAttacks: 1 }],
     })
     expect(data.weaponLocators).toEqual([
       { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword', itemId: 'longsword' },

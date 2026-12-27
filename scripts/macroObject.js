@@ -4,6 +4,7 @@ import { createAndRenderDialog as renderV2 } from './ui/dialog/mobAttackDialogV2
 import { rollMobAttack } from './mobRules.js'
 import { checkTarget, findLocatedWeapon, getSelectedTokenIds, getTargetData } from './foundry/targets.js'
 import { prepareMonsters } from './ui/dialog/dialog-context.js'
+import { countTargetAttacks } from './core/attack-totals.js'
 
 export function macroObject() {
   function quickRoll(data) {
@@ -29,11 +30,12 @@ export function macroObject() {
         // Key the weapon by its id when the macro was exported, which the
         // attack keys and the targets' weapon ids still use. The weapon found
         // now can have another id, e.g. a same-named item on another token.
-        const exportedId = locator.weaponID.replace(` (${game.i18n.localize('Versatile')})`, '')
+        const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
+        const exportedId = locator.weaponID.replace(versatileSuffix, '')
         weapons[exportedId] = weapon
         attacks[locator.weaponID] = []
         for (let target of targets) {
-          attacks[locator.weaponID].push({ targetId: target.targetId, targetNumAttacks: target.weapons.filter(w => w.weaponId === exportedId).length })
+          attacks[locator.weaponID].push({ targetId: target.targetId, targetNumAttacks: countTargetAttacks(target.weapons, exportedId, locator.weaponID, versatileSuffix) })
         }
       })
 
