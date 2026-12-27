@@ -146,19 +146,24 @@ function getDamageText([formulas, types]) {
 }
 
 /**
- * Prepare mob attack data from the dialog HTML
- * @param {JQuery<HTMLElement>} html - The dialog HTML element
+ * Prepare mob attack data from the dialog's data
+ * The weapons to use and their number of attacks come from the monsters' weapon
+ * entries, which the dialog keeps in step with its form
  * @param {Array<string>} selectedTokenIds - Selected token IDs
  * @param {object} weapons - Weapons map
  * @param {object} availableAttacks - Available attack counts
  * @param {Array<object>} targets - Target data
  * @param {number} targetAC - Target AC
  * @param {number} numSelected - Number of selected tokens
- * @param {object} monsters - Monster data
+ * @param {object} monsters - the dialog's monster data, from prepareMonsters
  * @param {Actor5e[]} [actorList] - the dialog's actors, used when a saved mob is loaded
+ * @param {'advantage'|'normal'|'disadvantage'} [rollType] - the dialog's roll type, used with the askRollType setting
  * @returns {Promise<object>} Mob attack data bundle
  */
-export async function prepareMobAttack(html, selectedTokenIds, weapons, availableAttacks, targets, targetAC, numSelected, monsters, actorList = []) {
+export async function prepareMobAttack(selectedTokenIds, weapons, availableAttacks, targets, targetAC, numSelected, monsters, actorList = [], rollType = 'normal') {
+  // the dialog's weapon entries by weapon key (keys are unique across monsters), read
+  // before a loaded saved mob's monsters are prepared again with default checkboxes
+  const weaponEntries = Object.assign({}, ...Object.values(monsters).map(monster => monster.weapons))
   let mobList = game.settings.get(moduleName, 'hiddenMobList')
   if (game.settings.get(moduleName, 'hiddenChangedMob')) {
     let mobName = game.settings.get(moduleName, 'hiddenMobName')
@@ -176,7 +181,7 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
     const isVersatile = getAttackData(weaponData).damage.versatile != ''
     const keys = isVersatile ? [weaponKey, `${weaponKey} (${game.i18n.localize('Versatile')})`] : [weaponKey]
     for (const key of keys) {
-      if (!html.find(`input[name="weapons.${key}.use"]`)[0].checked) continue
+      if (weaponEntries[key]?.useButtonValue !== 'checked') continue
       attacks[key] = []
       for (let target of targets) {
         const targetNumAttacks = target.weapons.filter(w => w.weaponId === weaponKey).length
@@ -185,7 +190,7 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
         }
       }
       if (targets.length === 0) {
-        let numAttacksMultiplier = parseInt(html.find(`input[name="weapons.${key}.numAttack"]`)[0].value)
+        let numAttacksMultiplier = parseInt(weaponEntries[key].numAttack)
         if (Number.isNaN(numAttacksMultiplier)) {
           numAttacksMultiplier = 0
         }
@@ -201,12 +206,12 @@ export async function prepareMobAttack(html, selectedTokenIds, weapons, availabl
   let rollTypeMessage = ``
   if (game.settings.get(moduleName, 'askRollType')) {
     let rtValue = Math.floor(game.settings.get(moduleName, 'rollTypeValue'))
-    if (html.find('[name=rollType]')[0].value === 'advantage') {
+    if (rollType === 'advantage') {
       rollTypeValue = rtValue
       withAdvantage = true
       rollTypeMessage = ` + ${rtValue} [adv]`
     }
-    else if (html.find('[name=rollType]')[0].value === 'disadvantage') {
+    else if (rollType === 'disadvantage') {
       rollTypeValue = -1 * rtValue
       withDisadvantage = true
       rollTypeMessage = ` - ${rtValue} [disadv]`

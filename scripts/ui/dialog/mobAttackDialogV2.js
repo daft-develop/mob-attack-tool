@@ -618,7 +618,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // prepare data
     const selectedTokenIds = getSelectedTokenIds()
-    let mobAttackData = await prepareMobAttack($(this.element), selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList)
+    let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.element.querySelector('[name=rollType]')?.value)
 
     // Create macro
     let key = Object.keys(mobAttackData.attacks)[0]
@@ -687,7 +687,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (checkTarget()) {
       const selectedTokenIds = getSelectedTokenIds()
-      let mobAttackData = await prepareMobAttack($(this.element), selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList)
+      let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.element.querySelector('[name=rollType]')?.value)
       mobAttackData.event = event
       const mobRulesSetting = game.settings.get(moduleName, 'mobRules')
       if (game.settings.get(moduleName, 'mobRules') === 'individual') {

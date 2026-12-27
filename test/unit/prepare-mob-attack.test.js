@@ -21,14 +21,13 @@ beforeEach(() => {
 describe('prepareMobAttack with a saved mob loaded', () => {
   it('uses the actor list it is given and the saved mob\'s token count', async () => {
     const goblin = { id: 'goblin', name: 'Goblin', img: 'goblin.png', items: { contents: [] } }
-    const html = { find: () => [] }
-    const data = await prepareMobAttack(html, [], {}, {}, [], 12, 0, {}, [goblin, goblin])
+    const data = await prepareMobAttack([], {}, {}, [], 12, 0, {}, [goblin, goblin])
     expect(data.numSelected).toBe(2)
     expect(data.monsters.goblin.amount).toBe(2)
   })
 })
 
-describe('prepareMobAttack reads the form by weapon key', () => {
+describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', () => {
   // an item with one attack activity, versatile or not
   const item = (id, name, actorId, versatile = false) => ({
     id,
@@ -43,8 +42,8 @@ describe('prepareMobAttack reads the form by weapon key', () => {
       },
     },
   })
-  // the dialog's form: field name -> { checked, value }
-  const form = fields => ({ find: selector => [fields[selector.match(/name="(.*)"/)[1]] ?? { checked: false, value: '' }] })
+  // a weapon entry as prepareMonsters makes it and the dialog's form updates it
+  const entry = (use, numAttack = 1) => ({ useButtonValue: use ? 'checked' : '', numAttack })
 
   beforeEach(() => {
     settings['mob-attack-tool.hiddenChangedMob'] = false
@@ -56,13 +55,11 @@ describe('prepareMobAttack reads the form by weapon key', () => {
       'goblin-scimitar': item('scimitar', 'Scimitar', 'goblin'),
       'goblin~2-scimitar': item('scimitar', 'Scimitar', 'goblin'),
     }
-    const html = form({
-      'weapons.goblin-scimitar.use': { checked: true },
-      'weapons.goblin-scimitar.numAttack': { value: '1' },
-      'weapons.goblin~2-scimitar.use': { checked: true },
-      'weapons.goblin~2-scimitar.numAttack': { value: '2' },
-    })
-    const data = await prepareMobAttack(html, [], weapons, { 'goblin-scimitar': 3, 'goblin~2-scimitar': 1 }, [], 12, 4, {})
+    const monsters = {
+      'goblin': { weapons: { 'goblin-scimitar': entry(true, 1) } },
+      'goblin~2': { weapons: { 'goblin~2-scimitar': entry(true, 2) } },
+    }
+    const data = await prepareMobAttack([], weapons, { 'goblin-scimitar': 3, 'goblin~2-scimitar': 1 }, [], 12, 4, monsters)
     expect(data.attacks).toEqual({
       'goblin-scimitar': [{ targetId: null, targetNumAttacks: 3 }],
       'goblin~2-scimitar': [{ targetId: null, targetNumAttacks: 2 }],
@@ -70,19 +67,30 @@ describe('prepareMobAttack reads the form by weapon key', () => {
     expect(data.weaponLocators.map(l => l.weaponID)).toEqual(['goblin-scimitar', 'goblin~2-scimitar'])
   })
 
+  it('leaves out unchecked weapons, and counts an emptied number of attacks as none', async () => {
+    const weapons = { scimitar: item('scimitar', 'Scimitar', 'goblin'), shortbow: item('shortbow', 'Shortbow', 'goblin'), dagger: item('dagger', 'Dagger', 'goblin') }
+    // FormDataExtended reads an empty number input as null; the input's own value is a string
+    const monsters = { goblin: { weapons: { scimitar: entry(true, '2'), shortbow: entry(false), dagger: entry(true, null) } } }
+    const data = await prepareMobAttack([], weapons, { scimitar: 1, shortbow: 1, dagger: 1 }, [], 12, 1, monsters)
+    expect(data.attacks).toEqual({
+      scimitar: [{ targetId: null, targetNumAttacks: 2 }],
+      dagger: [{ targetId: null, targetNumAttacks: 0 }],
+    })
+  })
+
   it('adds the token to a token actor\'s locators', async () => {
     const scimitar = item('scimitar', 'Scimitar', 'goblin')
     Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-b' } })
-    const html = form({ 'weapons.scimitar.use': { checked: true }, 'weapons.scimitar.numAttack': { value: '1' } })
-    const data = await prepareMobAttack(html, [], { scimitar }, { scimitar: 1 }, [], 12, 1, {})
+    const monsters = { goblin: { weapons: { scimitar: entry(true) } } }
+    const data = await prepareMobAttack([], { scimitar }, { scimitar: 1 }, [], 12, 1, monsters)
     expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', tokenId: 'token-b' }])
   })
 
   it('counts a target\'s attacks by weapon key, and gives each checked entry one locator', async () => {
     const weapons = { longsword: item('longsword', 'Longsword', 'knight', true) }
-    const html = form({ 'weapons.longsword.use': { checked: true }, 'weapons.longsword (Versatile).use': { checked: true } })
+    const monsters = { knight: { weapons: { 'longsword': entry(true), 'longsword (Versatile)': entry(true) } } }
     const targets = [{ targetId: 't1', weapons: [{ weaponId: 'longsword' }, { weaponId: 'longsword' }, { weaponId: 'other' }] }]
-    const data = await prepareMobAttack(html, [], weapons, { longsword: 1 }, targets, 12, 1, {})
+    const data = await prepareMobAttack([], weapons, { longsword: 1 }, targets, 12, 1, monsters)
     expect(data.attacks).toEqual({
       'longsword': [{ targetId: 't1', targetNumAttacks: 2 }],
       'longsword (Versatile)': [{ targetId: 't1', targetNumAttacks: 2 }],
@@ -91,5 +99,27 @@ describe('prepareMobAttack reads the form by weapon key', () => {
       { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword' },
       { actorID: 'knight', weaponName: 'Longsword', weaponID: 'longsword (Versatile)' },
     ])
+  })
+})
+
+describe('prepareMobAttack with the askRollType setting', () => {
+  beforeEach(() => {
+    settings['mob-attack-tool.hiddenChangedMob'] = false
+    settings['mob-attack-tool.askRollType'] = true
+    settings['mob-attack-tool.rollTypeValue'] = 50
+  })
+
+  it.each([
+    ['advantage', { withAdvantage: true, withDisadvantage: false, rollTypeValue: 50, rollTypeMessage: ' + 50 [adv]' }],
+    ['disadvantage', { withAdvantage: false, withDisadvantage: true, rollTypeValue: -50, rollTypeMessage: ' - 50 [disadv]' }],
+    ['normal', { withAdvantage: false, withDisadvantage: false, rollTypeValue: 0, rollTypeMessage: '' }],
+  ])('uses the %s roll type it is given', async (rollType, expected) => {
+    const data = await prepareMobAttack([], {}, {}, [], 12, 1, {}, [], rollType)
+    expect(data).toMatchObject(expected)
+  })
+
+  it('rolls normally without a roll type', async () => {
+    const data = await prepareMobAttack([], {}, {}, [], 12, 1, {})
+    expect(data).toMatchObject({ withAdvantage: false, withDisadvantage: false, rollTypeValue: 0 })
   })
 })
