@@ -3,8 +3,7 @@ import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } from '../../scripts/core/monsters.js'
 
 // Baseline for the multiattack detection in prepareMonsters (its loop over the
-// actor's weapons, getMultiattackFromActor and the damage helpers they call),
-// locking down current behaviour before refactoring it.
+// actor's weapons, getMultiattackFromActor and the damage helpers they call).
 //
 // SRD descriptions are SRD 5.1 Multiattack text as dnd5e's monsters compendium has
 // it, after flattenEnrichedHTML (enricher links become their label). Weapons are
@@ -14,20 +13,16 @@ import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } fr
 // Like dnd5e 4.3+ items, each dummy has a weapon type in system.type.value and an
 // attack activity whose actionType (mwak, rwak, msak or rsak) comes from its attack
 // type, as dnd5e derives it. By default a dummy is a natural melee weapon attack, like
-// most SRD monster attacks. Both fields only matter for "melee attacks" / "ranged
-// attacks" descriptions, so those rows give their weapons the types dnd5e's monsters
-// compendium has:
-// - actionType is read only for the short form with no weapon named after it ("makes
-//   two melee attacks."): weapons of the other kind become 1-attack choices.
-// - the weapon type is read whenever the description stays melee or ranged, to count
-//   simple and martial weapons of that kind for the "one each" rule.
+// most SRD monster attacks. The multiattack parser reads only actionType, for the short
+// form with no weapon named after it ("makes two melee attacks."), to tell whether a
+// weapon is of that kind. Rows give their weapons the types dnd5e's monsters compendium
+// has wherever the description says melee or ranged.
 //
-// Expectations are the current output. Where that differs from what the SRD text
-// means, `srdReading` records the plain reading; it isn't asserted. Where the text
-// offers a choice of attacks, the reading pre-checks the combination with the highest
-// average damage, modifiers included, with the counts it gives; weapons outside it
-// keep the count the text gives them, unchecked. That's the goal for after the
-// refactor, not current behaviour.
+// Expectations are the plain reading of the SRD text. Where the text offers a choice of
+// attacks, it pre-checks the combination with the highest average damage, modifiers
+// included, with the counts it gives; weapons outside it keep the count the text gives
+// them, unchecked. Where the output differs from that reading, `srdReading` records the
+// reading next to the expected output; it isn't asserted.
 //
 // SRD material in this file: monster names, their Multiattack descriptions, attack
 // names and damage dice, and the Extra Attack feature description.
@@ -154,7 +149,7 @@ function weapon(name, dice, { type = 'weapon', versatile, magicalBonus, range = 
 /**
  * A feature item, such as Multiattack or Extra Attack
  * @param {string} name - item name
- * @param {string} desc - flattened description
+ * @param {string} desc - flattened description, or HTML when it starts with '<' (several paragraphs)
  * @returns {object} item mock
  */
 function feature(name, desc) {
@@ -162,7 +157,7 @@ function feature(name, desc) {
     id: name.toLowerCase().replaceAll(' ', '-'),
     name,
     type: 'feat',
-    system: { description: { value: `<p>${desc}</p>` }, activities: { getByType: () => [] } },
+    system: { description: { value: desc.startsWith('<') ? desc : `<p>${desc}</p>` }, activities: { getByType: () => [] } },
   }
 }
 
@@ -267,23 +262,20 @@ const srdMultiattacks = [
     expected: { 'Heavy Crossbow': [1, false], 'Mace': [2, true] },
   },
   {
-    // 'melee attacks' and 'ranged attacks': a choice, so nothing is pre-checked
-    // except the highest-damage weapon
+    // the main option is pre-checked; the dagger takes its count from it, not from
+    // the 'Or ... ranged attacks' alternative
     monster: 'Bandit Captain',
     desc: 'The captain makes three melee attacks: two with its scimitar and one with its dagger. Or the captain makes two ranged attacks with its daggers.',
     weapons: [['Scimitar', '1d6 + 3', { weaponType: 'martialM' }], ['Dagger', '1d4 + 3', { weaponType: 'simpleM' }]],
-    expected: { Scimitar: [2, true], Dagger: [2, false] },
-    // the backwards scan finds 'two ranged attacks with its daggers' first
-    srdReading: { Scimitar: [2, true], Dagger: [1, true] },
+    expected: { Scimitar: [2, true], Dagger: [1, true] },
   },
   {
-    // long 'melee attacks: ...' stays melee
+    // long 'melee attacks: ...' stays melee. Hurl Flame (4d6) replaces the attacks that
+    // deal less, the tail's (1d8 + 6) but not the forks' (2d8 + 6)
     monster: 'Horned Devil',
     desc: 'The devil makes three melee attacks: two with its fork and one with its tail. It can use Hurl Flame in place of any melee attack.',
     weapons: [['Fork', '2d8 + 6', { weaponType: 'simpleM' }], ['Tail', '1d8 + 6'], ['Hurl Flame', '4d6', { attackType: 'ranged', classification: 'spell' }]],
-    expected: { 'Fork': [2, true], 'Tail': [1, true], 'Hurl Flame': [1, true] },
-    // two forks (2d8 + 6) and Hurl Flame (4d6) in place of the tail (1d8 + 6) do the most
-    srdReading: { 'Fork': [2, true], 'Tail': [1, false], 'Hurl Flame': [1, true] },
+    expected: { 'Fork': [2, true], 'Tail': [1, false], 'Hurl Flame': [1, true] },
   },
   {
     // 'or ... twice' after the weapon
@@ -307,14 +299,12 @@ const srdMultiattacks = [
     expected: { Chain: [2, true] },
   },
   {
-    // 'or' after the glaive without 'twice': a choice with no number after the weapon,
-    // so the glaive gets the total (a choice counts no weapons, so it doesn't collapse to 1)
-    // and is checked as the highest-damage weapon. 'Claw (Oni Form Only)' isn't found
+    // 'either ... or': a choice, so both get the total and the glaive is checked as the
+    // highest-damage weapon. 'Claw (Oni Form Only)' is found without its parenthetical
     monster: 'Oni',
     desc: 'The oni makes two attacks, either with its claws or its glaive.',
     weapons: [['Glaive', '2d10 + 4'], ['Claw (Oni Form Only)', '1d8 + 4']],
-    expected: { 'Glaive': [2, true], 'Claw (Oni Form Only)': [1, false] },
-    srdReading: { 'Glaive': [2, true], 'Claw (Oni Form Only)': [2, false] },
+    expected: { 'Glaive': [2, true], 'Claw (Oni Form Only)': [2, false] },
   },
   {
     // no number word: the single weapon is checked with 1 attack
@@ -322,6 +312,153 @@ const srdMultiattacks = [
     desc: 'The hydra makes as many bite attacks as it has heads.',
     weapons: [['Bite', '1d10 + 5']],
     expected: { Bite: [1, true] },
+  },
+  {
+    // 'or two ranged attacks': the longbow's 2 × 7 beat the shortsword's 2 × 6
+    monster: 'Scout',
+    desc: 'The scout makes two melee attacks or two ranged attacks.',
+    weapons: [['Shortsword', '1d6 + 2', { weaponType: 'martialM' }], ['Longbow', '1d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { Shortsword: [2, false], Longbow: [2, true] },
+  },
+  {
+    // a tie keeps the main option; Life Drain may only replace a longsword attack, and deals less
+    monster: 'Wight',
+    desc: 'The wight makes two longsword attacks or two longbow attacks. It can use its Life Drain in place of one longsword attack.',
+    weapons: [['Longbow', '1d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }], ['Longsword', '1d8 + 2', { weaponType: 'martialM' }], ['Life Drain', '1d6 + 2']],
+    expected: { 'Longbow': [2, false], 'Longsword': [2, true], 'Life Drain': [1, false] },
+  },
+  {
+    // two paragraphs; the hybrid form's two claws deal the most. The bite isn't in the Multiattack
+    monster: 'Weretiger',
+    desc: '<p>In humanoid form, the weretiger makes two scimitar attacks or two longbow attacks.</p><p>In hybrid form, it can attack like a humanoid or make two claw attacks.</p>',
+    weapons: [['Bite (Tiger or Hybrid Form Only)', '1d10 + 3'], ['Claw (Tiger or Hybrid Form Only)', '1d8 + 3'], ['Scimitar (Humanoid or Hybrid Form Only)', '1d6 + 3', { weaponType: 'martialM' }], ['Longbow (Humanoid or Hybrid Form Only)', '1d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { 'Bite (Tiger or Hybrid Form Only)': [1, false], 'Claw (Tiger or Hybrid Form Only)': [2, true], 'Scimitar (Humanoid or Hybrid Form Only)': [2, false], 'Longbow (Humanoid or Hybrid Form Only)': [2, false] },
+  },
+  {
+    // 'or two with its longbow' is an alternative to both melee attacks
+    monster: 'Centaur',
+    desc: 'The centaur makes two attacks: one with its pike and one with its hooves or two with its longbow.',
+    weapons: [['Pike', '1d10 + 4', { weaponType: 'martialM' }], ['Hooves', '2d6 + 4'], ['Longbow', '1d8 + 2', { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { Pike: [1, true], Hooves: [1, true], Longbow: [2, false] },
+  },
+  {
+    // 'or three with its tail spikes': 3 × 8 beat a bite (8) and two claws (2 × 7)
+    monster: 'Manticore',
+    desc: 'The manticore makes three attacks: one with its bite and two with its claws or three with its tail spikes.',
+    weapons: [['Bite', '1d8 + 3'], ['Claw', '1d6 + 3'], ['Tail Spike', '1d8 + 3', { attackType: 'ranged' }]],
+    expected: { 'Bite': [1, false], 'Claw': [2, false], 'Tail Spike': [3, true] },
+  },
+  {
+    // dashes set off the melee parts; the melee option deals more
+    monster: 'Medusa',
+    desc: 'The medusa makes either three melee attacks - one with its snake hair and two with its shortsword - or two ranged attacks with its longbow.',
+    weapons: [['Snake Hair', ['1d4 + 2', '4d6']], ['Shortsword', '1d6 + 2', { weaponType: 'martialM' }], ['Longbow', ['1d8 + 2', '2d6'], { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { 'Snake Hair': [1, true], 'Shortsword': [2, true], 'Longbow': [2, false] },
+  },
+  {
+    // two melee attacks with any melee weapon: both with the sword, which deals more
+    monster: 'Iron Golem',
+    desc: 'The golem makes two melee attacks.',
+    weapons: [['Slam', '3d8 + 7'], ['Sword', '3d10 + 7', { weaponType: 'martialM' }]],
+    expected: { Slam: [2, false], Sword: [2, true] },
+  },
+  {
+    // three paragraphs; the spear is a melee weapon, so the ranged option has none
+    monster: 'Gladiator',
+    desc: '<p>The gladiator makes three melee attacks or two ranged attacks.</p><p>Melee: Spear, Shield Bash</p><p>Ranged: Spear</p>',
+    weapons: [['Spear', '2d6 + 4', { weaponType: 'simpleM' }], ['Shield Bash', '2d4 + 4']],
+    expected: { 'Spear': [3, true], 'Shield Bash': [3, false] },
+  },
+  {
+    // one attack with each of two weapons; all deal the same, so the first two in item order
+    monster: 'Lizardfolk',
+    desc: 'The lizardfolk makes two melee attacks, each one with a different weapon.',
+    weapons: [['Bite', '1d6 + 2'], ['Heavy Club', '1d6 + 2', { weaponType: 'martialM' }], ['Javelin', '1d6 + 2', { weaponType: 'simpleM' }], ['Spiked Shield', '1d6 + 2', { weaponType: 'martialM' }]],
+    expected: { 'Bite': [1, true], 'Heavy Club': [1, true], 'Javelin': [1, false], 'Spiked Shield': [1, false] },
+  },
+  {
+    // at most one tusks attack; tusks and maul deal the same, so one with each
+    monster: 'Wereboar',
+    desc: 'The wereboar makes two attacks, only one of which can be with its tusks.',
+    weapons: [['Tusks (Boar or Hybrid Form Only)', '2d6 + 3'], ['Maul (Humanoid or Hybrid Form Only)', '2d6 + 3', { weaponType: 'martialM' }]],
+    expected: { 'Tusks (Boar or Hybrid Form Only)': [1, true], 'Maul (Humanoid or Hybrid Form Only)': [1, true] },
+  },
+  {
+    // at most one bite, which deals the most: a bite and a claws attack
+    monster: 'Vampire Spawn',
+    desc: 'The vampire makes two attacks, only one of which can be a bite attack.',
+    weapons: [['Bite', ['1d6 + 3', '2d6']], ['Claws', '2d4 + 3']],
+    expected: { Bite: [1, true], Claws: [1, true] },
+  },
+  {
+    // three attacks with any weapon: all with the longsword, which deals more
+    monster: 'Erinyes',
+    desc: 'The erinyes makes three attacks.',
+    weapons: [['Longsword', ['1d8 + 4', '3d8'], { weaponType: 'martialM' }], ['Longbow', ['1d8 + 3', '3d8'], { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { Longsword: [3, true], Longbow: [3, false] },
+  },
+  {
+    // 'one attack with its bite': the tendrils aren't an attack item
+    monster: 'Roper',
+    desc: 'The roper makes four attacks with its tendrils, uses Reel, and makes one attack with its bite.',
+    weapons: [['Bite', '4d8 + 4']],
+    expected: { Bite: [1, true] },
+  },
+  {
+    // the claws (13) replace one other attack; bite and stinger deal the same, so the first
+    monster: 'Wyvern',
+    desc: 'The wyvern makes two attacks: one with its bite and one with its stinger. While flying, it can use its claws in place of one other attack.',
+    weapons: [['Bite', '2d6 + 4'], ['Claws', '2d8 + 4'], ['Stinger', '2d6 + 4']],
+    expected: { Bite: [1, false], Claws: [1, true], Stinger: [1, true] },
+  },
+  {
+    // 'claws or spear' without a second 'its': the spear deals more
+    monster: 'Sahuagin',
+    desc: 'The sahuagin makes two melee attacks: one with its bite and one with its claws or spear.',
+    weapons: [['Spear', '1d6 + 1', { weaponType: 'simpleM' }], ['Bite', '1d4 + 1'], ['Claws', '1d4 + 1']],
+    expected: { Spear: [1, true], Bite: [1, true], Claws: [1, false] },
+  },
+  {
+    // 'use Hurl Flame twice' without 'its'; the melee attacks deal more
+    monster: 'Barbed Devil',
+    desc: 'The devil makes three melee attacks: one with its tail and two with its claws. Alternatively, it can use Hurl Flame twice.',
+    weapons: [['Claw', '1d6 + 3'], ['Tail', '2d6 + 3'], ['Hurl Flame', '3d6', { attackType: 'ranged', classification: 'spell' }]],
+    expected: { 'Claw': [2, true], 'Tail': [1, true], 'Hurl Flame': [2, false] },
+  },
+  {
+    // a second 'N <weapon> attack' clause
+    monster: 'Xorn',
+    desc: 'The xorn makes three claw attacks and one bite attack.',
+    weapons: [['Bite', '3d6 + 3'], ['Claw', '1d6 + 3']],
+    expected: { Bite: [1, true], Claw: [3, true] },
+  },
+  {
+    // 'one to constrict'
+    monster: 'Behir',
+    desc: 'The behir makes two attacks: one with its bite and one to constrict.',
+    weapons: [['Bite', '3d10 + 6'], ['Constrict', ['2d10 + 6', '2d10']]],
+    expected: { Bite: [1, true], Constrict: [1, true] },
+  },
+  {
+    // the text says 'stinger', the item is 'Tail Stinger'
+    monster: 'Purple Worm',
+    desc: 'The worm makes two attacks: one with its bite and one with its stinger.',
+    weapons: [['Bite', '3d8 + 9'], ['Tail Stinger', '3d6 + 9']],
+    expected: { 'Bite': [1, true], 'Tail Stinger': [1, true] },
+  },
+  {
+    // one option per form; the bear's two claws deal more. The bite isn't in the Multiattack
+    monster: 'Werebear',
+    desc: 'In bear form, the werebear makes two claw attacks. In humanoid form, it makes two greataxe attacks. In hybrid form, it can attack like a bear or a humanoid.',
+    weapons: [['Bite (Bear or Hybrid Form Only)', '2d10 + 4'], ['Claw (Bear or Hybrid Form Only)', '2d8 + 4'], ['Greataxe (Humanoid or Hybrid Form Only)', '1d12 + 4', { weaponType: 'martialM' }]],
+    expected: { 'Bite (Bear or Hybrid Form Only)': [1, false], 'Claw (Bear or Hybrid Form Only)': [2, true], 'Greataxe (Humanoid or Hybrid Form Only)': [2, false] },
+  },
+  {
+    // 'can also make a shortsword attack' adds one
+    monster: 'Veteran',
+    desc: 'The veteran makes two longsword attacks. If it has a shortsword drawn, it can also make a shortsword attack.',
+    weapons: [['Longsword', '1d8 + 3', { weaponType: 'martialM' }], ['Shortsword', '1d6 + 3', { weaponType: 'simpleM' }], ['Heavy Crossbow', '1d10 + 1', { weaponType: 'martialR', attackType: 'ranged' }]],
+    expected: { 'Longsword': [2, true], 'Shortsword': [1, true], 'Heavy Crossbow': [1, false] },
   },
 ]
 
@@ -337,21 +474,75 @@ describe('prepareMonsters multiattack detection, corner cases', () => {
     expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [2, true] })
   })
 
-  // every weapon gets the count, also the melee shortsword
-  it('ranged attacks with a named weapon stay ranged', async () => {
+  // the named longbow gets the count; the melee shortsword isn't one of the attacks
+  it('ranged attacks with a named weapon count only that weapon', async () => {
     const archer = monster('Archer', 'The archer makes two ranged attacks with its longbow.', [['Shortsword', '1d6', { weaponType: 'martialM' }], ['Longbow', '1d8', { weaponType: 'martialR', attackType: 'ranged' }]])
-    expect(await detect(archer)).toEqual({ Shortsword: [2, true], Longbow: [2, true] })
+    expect(await detect(archer)).toEqual({ Shortsword: [1, false], Longbow: [2, true] })
   })
 
-  // as many simple or martial melee weapons as attacks: one attack with each
-  it('short melee attacks give one each with as many melee weapons as attacks', async () => {
-    const duelist = monster('Duelist', 'The duelist makes two melee attacks.', [['Mace', '1d6', { weaponType: 'simpleM' }], ['Shortsword', '1d6', { weaponType: 'martialM' }]])
-    expect(await detect(duelist)).toEqual({ Mace: [1, true], Shortsword: [1, true] })
+  // all the attacks with the weapon that deals the most, even with one weapon per attack
+  it.each([
+    ['the better weapon', '1d8', { Mace: [2, false], Shortsword: [2, true] }],
+    ['the first of weapons that deal the same', '1d6', { Mace: [2, true], Shortsword: [2, false] }],
+  ])('short melee attacks all go to %s', async (_, shortswordDamage, expected) => {
+    const duelist = monster('Duelist', 'The duelist makes two melee attacks.', [['Mace', '1d6', { weaponType: 'simpleM' }], ['Shortsword', shortswordDamage, { weaponType: 'martialM' }]])
+    expect(await detect(duelist)).toEqual(expected)
   })
 
-  it('collapses to 1 when the weapon count, its attacks and the total all match', async () => {
+  // shapechangers such as were-creatures open with their form; the count starts at the
+  // number word, so the lead-in (and its "while") changes nothing
+  it.each([
+    ['two attacks: one with its bite and one with its claws.', [['Bite', '1d8 + 2'], ['Claws', '2d4 + 2'], ['Spear', '1d6 + 2']]],
+    ['two spear attacks.', [['Spear', '1d6 + 2'], ['Bite', '1d8 + 2']]],
+    ['two melee attacks.', [['Spear', '1d6 + 2', { weaponType: 'simpleM' }], ['Bite', '1d8 + 2']]],
+  ])('ignores a form lead-in before "makes %s"', async (rest, weapons) => {
+    const plain = monster('Shifter', `The shifter makes ${rest}`, weapons)
+    const leadIn = monster('Shifter', `While in its hybrid form, the shifter makes ${rest}`, weapons)
+    expect(await detect(leadIn)).toEqual(await detect(plain))
+  })
+
+  // each kind covers its weapon; the option that deals more is checked
+  it.each([
+    ['the alternative when it deals more', '1d8 + 2', { Mace: [2, false], Longbow: [2, true] }],
+    ['the main option when it deals as much or more', '1d6 + 2', { Mace: [2, true], Longbow: [2, false] }],
+  ])('checks %s', async (_, longbowDamage, expected) => {
+    const scout = monster('Scout', 'The scout makes two melee attacks. Or the scout makes two ranged attacks.', [['Mace', '1d6 + 2', { weaponType: 'simpleM' }], ['Longbow', longbowDamage, { weaponType: 'martialR', attackType: 'ranged' }]])
+    expect(await detect(scout)).toEqual(expected)
+  })
+
+  // the alternative's daggers deal more than the main option's two attacks with a club
+  it('gives an alternative\'s weapons its counts when it is checked', async () => {
+    const captain = monster('Captain', 'The captain makes two attacks: one with its club and one with its dagger. Or the captain makes two ranged attacks with its daggers.', [['Club', '1d4'], ['Dagger', '1d4 + 3']])
+    expect(await detect(captain)).toEqual({ Club: [1, false], Dagger: [2, true] })
+  })
+
+  it('keeps a substitute unchecked when it deals less than every attack', async () => {
+    const fiend = monster('Fiend', 'The fiend makes two attacks: two with its claws. It can use Fire Bolt in place of any attack.', [['Claw', '2d6 + 4'], ['Fire Bolt', '1d10', { attackType: 'ranged', classification: 'spell' }]])
+    expect(await detect(fiend)).toEqual({ 'Claw': [2, true], 'Fire Bolt': [1, false] })
+  })
+
+  // a weapon that replaces two attacks makes both
+  it('gives a substitute the attacks of each weapon it replaces', async () => {
+    const fiend = monster('Fiend', 'The fiend makes three attacks: two with its claws and one with its bite. It can use Fire Bolt in place of any attack.', [['Claw', '1d4'], ['Bite', '1d6 + 4'], ['Fire Bolt', '4d10', { attackType: 'ranged', classification: 'spell' }]])
+    expect(await detect(fiend)).toEqual({ 'Claw': [2, false], 'Bite': [1, false], 'Fire Bolt': [3, true] })
+  })
+
+  // the fists' formula doesn't roll to a number, so they count as no damage
+  it('compares options when a damage formula doesn\'t roll to a number', async () => {
+    const fiend = monster('Fiend', 'The fiend makes four attacks: two with its pincers and two with its fists. Alternatively, it makes two attacks with its pincers.', [['Pincer', '2d10 + 5'], ['Fist', '2d4 + @mod -3']])
+    expect(await detect(fiend)).toEqual({ Pincer: [2, true], Fist: [2, true] })
+  })
+
+  // Fire Bolt may only replace a longsword attack, though the dagger deals less
+  it('lets a substitute replace only the attacks the text names', async () => {
+    const knight = monster('Knight', 'The knight makes two attacks: one with its longsword and one with its dagger. It can use Fire Bolt in place of one longsword attack.', [['Longsword', '1d8'], ['Dagger', '1d4'], ['Fire Bolt', '4d10', { attackType: 'ranged', classification: 'spell' }]])
+    expect(await detect(knight)).toEqual({ 'Longsword': [1, false], 'Dagger': [1, true], 'Fire Bolt': [1, true] })
+  })
+
+  // one attack with each only applies to weapons the text doesn't name
+  it('keeps a named weapon\'s count when it makes all the attacks', async () => {
     const guard = monster('Guard', 'The guard makes two attacks: two with its spear.', [['Spear', '1d6'], ['Dagger', '1d4']])
-    expect(await detect(guard)).toEqual({ Spear: [1, true], Dagger: [1, false] })
+    expect(await detect(guard)).toEqual({ Spear: [2, true], Dagger: [1, false] })
   })
 
   // nothing else is checked, so the highest-damage weapon is; cantrips are kept below that

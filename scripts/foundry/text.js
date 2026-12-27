@@ -12,5 +12,8 @@ export async function flattenEnrichedHTML(html, relativeTo) {
   const enriched = await foundry.applications.ux.TextEditor.implementation.enrichHTML(html, { relativeTo })
   const div = document.createElement('div')
   div.innerHTML = enriched
+  // textContent runs block elements together ("attacks.</p><p>Or" becomes "attacks.Or"),
+  // so end each with a space
+  for (const block of div.querySelectorAll('p, div, li, br, h1, h2, h3, h4, h5, h6')) block.after(' ')
   return div.textContent.replace(/\s+/g, ' ').trim()
 }
