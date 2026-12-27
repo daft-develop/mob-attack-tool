@@ -324,13 +324,12 @@ const srd52Multiattacks = [
     expected: { 'Javelin (Humanoid or Hybrid Form Only)': [2, true], 'Gore  (Boar or Hybrid Form Only)': [1, false], 'Tusk (Boar or Hybrid Form Only)': [2, false] },
   },
   {
-    // "one Bite attack and three other attacks, using Claw or Tail": the choice takes the
-    // bite's count, not the three other attacks
+    // "one Bite attack and three other attacks, using Claw or Tail": the claw deals more, so
+    // it makes the three
     monster: 'Tarrasque',
     desc: 'The tarrasque makes one Bite attack and three other attacks, using Claw or Tail in any combination.',
     weapons: [['Bite', '4d12 + 10'], ['Claw', '4d8 + 10'], ['Tail', '3d8 + 10']],
-    expected: { Bite: [1, true], Claw: [1, true], Tail: [1, false] },
-    srdReading: { Bite: [1, true], Claw: [3, true], Tail: [3, false] },
+    expected: { Bite: [1, true], Claw: [3, true], Tail: [3, false] },
   },
   {
     // "uses Reel, and makes two Bite attacks", a second clause with its own verb. Tentacle

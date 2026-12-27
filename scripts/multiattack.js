@@ -61,8 +61,9 @@ const bareOrPattern = new RegExp(`^ or (?!(?:its|uses?|makes?|${numberWords})\\b
 // A limit on one weapon: "only one of which can be with its tusks", "... can be a bite attack"
 const limitPattern = /,? only one of which can be (?:with its |an? )?([a-z][a-z' -]*?)(?: attack)?(?=[,.:;]|$)/
 // SRD 5.2: the weapons that make the attacks, in any mix: "makes two attacks, using scimitar
-// or shortbow in any combination", "... using bite, claw, or harpoon ..."
-const usingPattern = /,? using (?:its )?([a-z][a-z' ,-]*?) in any combination/
+// or shortbow in any combination", "... using bite, claw, or harpoon ...". Tarrasque gives
+// those attacks their own count: "one bite attack and three other attacks, using claw or tail"
+const usingPattern = new RegExp(`(?: and (${numberWords}) other attacks)?,? using (?:its )?([a-z][a-z' ,-]*?) in any combination`)
 // A limit on every weapon: "each one with a different weapon"
 const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 // A sentence that lets a weapon replace an attack: "It can use Hurl Flame in place of any
@@ -223,7 +224,7 @@ function parseOption(text) {
     choice: orBefore || found[i + 1]?.orBefore === true,
   }))
   if (using) {
-    for (const name of splitWeaponList(using[1])) parts.push({ name, count: undefined, choice: true })
+    for (const name of splitWeaponList(using[2])) parts.push({ name, count: dictStrNum[using[1]], choice: true })
   }
   return {
     total: dictStrNum[head?.[1]],
