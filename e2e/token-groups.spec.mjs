@@ -135,6 +135,28 @@ test.describe.serial('token groups', () => {
     expect(await selectedIds(gm)).toEqual(tokens.slice(0, 2))
   })
 
+  test('with splitMobsByWeapons off, a count change releases and selects back the token whose actor it changes', async ({ gm }) => {
+    await setModuleSettings(gm, { splitMobsByWeapons: false })
+    try {
+      await selectTokens(gm, tokens)
+      const dialog = await openMobDialog(gm)
+      // the last actor is the blade token's: lowering the count drops its blade and releases it
+      await countArrow(dialog, skeleton, 'decreaseNumMonster').click()
+      await expect(dialog.locator(`input.numMonster[name="${skeleton}"]`)).toHaveValue('2')
+      await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(0)
+      expect(await selectedIds(gm)).toEqual(tokens.slice(0, 2))
+
+      // raising it selects the blade token back, with its blade
+      await countArrow(dialog, skeleton, 'increaseNumMonster').click()
+      await expect(dialog.locator(`input.numMonster[name="${skeleton}"]`)).toHaveValue('3')
+      await expect(dialog.locator(`input[name="weapons.${blade}.use"]`)).toHaveCount(1)
+      expect(await selectedIds(gm)).toEqual(tokens)
+    }
+    finally {
+      await setModuleSettings(gm, { splitMobsByWeapons: true })
+    }
+  })
+
   test('each group rolls its own weapons and token count', async ({ gm }) => {
     await selectTokens(gm, tokens)
     await targetTokens(gm, [target])
