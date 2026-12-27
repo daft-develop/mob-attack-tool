@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster, prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { findMonsterActor, findMonsterActors, getMonsterKeys, isSameMonster } from '../../scripts/core/monsters.js'
 
 // Baseline for the multiattack detection in prepareMonsters (its loop over the
 // actor's weapons, getMultiattackFromActor and the damage helpers they call),

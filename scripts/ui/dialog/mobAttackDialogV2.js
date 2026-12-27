@@ -3,7 +3,8 @@ import { checkTarget, getSelectedTokenIds, getSelectedTokens, getTargetData, sel
 import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js'
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
-import { escapeHTML, findMonsterActor, findMonsterActors, findWeaponEntries, getMobActors, getUserMobNames, isSameMonster, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
+import { findMonsterActor, findMonsterActors, isSameMonster } from '../../core/monsters.js'
+import { escapeHTML, findWeaponEntries, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
 

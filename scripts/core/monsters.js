@@ -1,3 +1,6 @@
+import { getAttackBonus, getAttackData, getRangeText, isMobAttackItem } from './attack.js'
+import { getDamageFormulaAndType } from './damage.js'
+
 /**
  * The monster in the dialog's monster data that lists a weapon
  * Weapon keys are unique across monsters (see prepareMonsters). Macros exported
@@ -9,4 +12,75 @@
  */
 export function findWeaponMonster(monsters, weaponKey) {
   return Object.values(monsters ?? {}).find(monster => weaponKey in monster.weapons)
+}
+
+/**
+ * The dialog's monster key for each actor
+ * Unlinked tokens of one world actor all have its id, even when token-local
+ * changes give them different items, so actors are grouped by id and by what
+ * the dialog shows of their attack items. The first group of an actor id is
+ * keyed by the id; later ones by the id and their number, e.g. 'abc~2'
+ * @param {Actor5e[]} actorList - the dialog's actors
+ * @returns {string[]} one monster key per actor, in actorList order
+ */
+export function getMonsterKeys(actorList) {
+  const signaturesById = new Map()
+  const signatures = new Map()
+  return actorList.map((actor) => {
+    if (!signatures.has(actor)) signatures.set(actor, getAttackSignature(actor))
+    const known = signaturesById.get(actor.id) ?? []
+    signaturesById.set(actor.id, known)
+    let index = known.indexOf(signatures.get(actor))
+    if (index === -1) index = known.push(signatures.get(actor)) - 1
+    return index === 0 ? actor.id : `${actor.id}~${index + 1}`
+  })
+}
+
+/**
+ * What the dialog shows of an actor's attack items, to tell apart tokens of one
+ * actor whose items were changed on the token
+ * @param {Actor5e} actor - an actor in the dialog
+ * @returns {string} the attack items' id, name, attack bonus, range and damage
+ */
+function getAttackSignature(actor) {
+  const rows = actor.items.contents.filter(isMobAttackItem).map((item) => {
+    const attackData = getAttackData(item)
+    return [item.id, item.name, getAttackBonus(item), getRangeText(attackData.range), getDamageFormulaAndType(item, false), attackData.damage.versatile]
+  })
+  return JSON.stringify(rows.sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/**
+ * The actor to add when the dialog raises a monster's count: one already in
+ * the monster's group (a token's actor, with that token's items), else the
+ * world actor
+ * @param {Actor5e[]} actorList - the mob's actors
+ * @param {string} monsterKey - the monster's key, see getMonsterKeys
+ * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
+ * @returns {Actor5e|undefined} the actor, or undefined if it no longer exists
+ */
+export function findMonsterActor(actorList, monsterKey, worldActors = game.actors) {
+  return findMonsterActors(actorList, monsterKey)[0] ?? worldActors.get(monsterKey)
+}
+
+/**
+ * The mob's actors that make up one monster, in actorList order
+ * @param {Actor5e[]} actorList - the mob's actors
+ * @param {string} monsterKey - the monster's key, see getMonsterKeys
+ * @returns {Actor5e[]} the monster's actors
+ */
+export function findMonsterActors(actorList, monsterKey) {
+  const monsterKeys = getMonsterKeys(actorList)
+  return actorList.filter((actor, i) => monsterKeys[i] === monsterKey)
+}
+
+/**
+ * Whether two actors belong to the same monster: the same actor id and the same
+ * attack items, e.g. a saved mob's world actor and an unchanged unlinked token
+ * @param {Actor5e} actor - an actor
+ * @param {Actor5e} other - another actor
+ * @returns {boolean} true when the dialog groups them as one monster
+ */
+export function isSameMonster(actor, other) {
+  return actor.id === other.id && getAttackSignature(actor) === getAttackSignature(other)
 }

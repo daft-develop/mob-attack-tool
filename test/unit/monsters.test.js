@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { findWeaponMonster } from '../../scripts/core/monsters.js'
+import { findMonsterActor, findWeaponMonster } from '../../scripts/core/monsters.js'
 
 describe('findWeaponMonster', () => {
   const monsters = {
@@ -20,5 +20,25 @@ describe('findWeaponMonster', () => {
   it('is undefined for an unknown weapon or missing monster data', () => {
     expect(findWeaponMonster(monsters, 'nope')).toBeUndefined()
     expect(findWeaponMonster(undefined, 'club')).toBeUndefined()
+  })
+})
+
+describe('findMonsterActor', () => {
+  // actors without attack items: grouped by id alone
+  const noItems = { contents: [] }
+  const worldActors = new Map([['goblin', { id: 'goblin', world: true }]])
+  const mobOgre = { id: 'ogre', items: noItems }
+
+  it('prefers the actor already in the mob, e.g. an unlinked token actor', () => {
+    const tokenGoblin = { id: 'goblin', world: false, items: noItems }
+    expect(findMonsterActor([mobOgre, tokenGoblin], 'goblin', worldActors)).toBe(tokenGoblin)
+  })
+
+  it('falls back to the world actor', () => {
+    expect(findMonsterActor([mobOgre], 'goblin', worldActors)).toEqual({ id: 'goblin', world: true })
+  })
+
+  it('is undefined when the actor no longer exists', () => {
+    expect(findMonsterActor([mobOgre], 'troll', worldActors)).toBeUndefined()
   })
 })
