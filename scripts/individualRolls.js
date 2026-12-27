@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { getAttackerForHit } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
@@ -251,9 +252,20 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           damageRoll = await damageRoll.evaluate()
 
           // midi-qol animates this roll itself when the workflow posts it, so don't animate it twice
-          await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(hasCrit) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
+          const workflow = await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(hasCrit) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
           // after issuing the workflow, wait until it signals complete, or 4 seconds has passed, whichever is first
           await waitForMidiRollComplete(4000)
+          // midi-qol doesn't run On Use macros for a damage-only workflow, so run them
+          // for this hit, by the token that made it
+          const attacker = getAttackerForHit(tokenAttackList, i)
+          await callOnUseMacroForHits(weaponData, workflow, {
+            data, targetToken, damageRoll, damageTypes, isVersatile,
+            numHitAttacks: 1,
+            tokenAttackList: attacker ? [attacker] : [],
+            attackRoll: successfulAttackRolls[i],
+            attackTotal: successfulAttackRolls[i]?.total,
+            isCritical: hasCrit,
+          })
         }
       }
       // midi with single condensed damage roll

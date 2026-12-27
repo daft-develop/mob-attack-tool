@@ -33,7 +33,7 @@ test.describe.serial('midi-qol', () => {
     // an On Use macro that records each call, on every attacker's own Longsword
     longswordIds = await gm.evaluate(async ({ name, ids }) => {
       globalThis.matOnUseCalls = []
-      await CONFIG.Macro.documentClass.create({ name, type: 'script', command: 'globalThis.matOnUseCalls.push({ tokenId: args[0].tokenId, advantage: args[0].advantage ?? false, hits: args[0].hitTargets.length })' })
+      await CONFIG.Macro.documentClass.create({ name, type: 'script', command: 'globalThis.matOnUseCalls.push({ tokenId: args[0].tokenId, advantage: args[0].advantage ?? false, hits: args[0].hitTargets.length, isCritical: args[0].isCritical })' })
       const result = []
       for (const id of ids) {
         const item = canvas.tokens.get(id).actor.items.getName('Longsword')
@@ -79,6 +79,45 @@ test.describe.serial('midi-qol', () => {
     // normal message with a midi-qol-damage-card element on Foundry 13
     const isMidiCard = m => m.type.startsWith('midi-qol.') || m.content.includes('midi-qol-damage-card')
     await expect.poll(async () => (await messagesAfter(gm, since)).filter(isMidiCard).length, { timeout: 15_000 }).toBeGreaterThan(0)
+  })
+
+  // each hit gets its own damage-only workflow, which midi-qol runs no On Use macro for
+  test('individual damage rolls run the On Use macro once per hit, with its crit', async ({ gm }) => {
+    const previous = await setModuleSettings(gm, { showIndividualDamageRolls: true })
+    // the user flag overrides the setting, so set it too
+    const previousFlag = await gm.evaluate(async () => {
+      const value = game.user.getFlag('mob-attack-tool', 'showIndividualDamageRolls')
+      await game.user.setFlag('mob-attack-tool', 'showIndividualDamageRolls', true)
+      globalThis.matOnUseCalls = []
+      return value
+    })
+    try {
+      await selectTokens(gm, attackers)
+      await targetTokens(gm, [target])
+      const dialog = await openMobDialog(gm)
+      await useOnlyWeapons(dialog, [longswordIds[0]])
+
+      // a critical hit, a hit and a natural 1
+      await queueDice(gm, [20, 15, 1])
+      await executeMobAttack(dialog)
+      await gm.waitForFunction(() => globalThis.matOnUseCalls.length >= 2, null, { timeout: 30_000 })
+
+      const calls = await gm.evaluate(() => globalThis.matOnUseCalls)
+      expect(calls).toHaveLength(2)
+      for (const call of calls) {
+        expect(attackers).toContain(call.tokenId)
+        expect(call.hits).toBe(1)
+      }
+      expect(calls.map(c => c.isCritical)).toEqual([true, false])
+    }
+    finally {
+      await clearDice(gm)
+      await gm.evaluate(async (value) => {
+        if (value === undefined) await game.user.unsetFlag('mob-attack-tool', 'showIndividualDamageRolls')
+        else await game.user.setFlag('mob-attack-tool', 'showIndividualDamageRolls', value)
+      }, previousFlag)
+      await setModuleSettings(gm, previous)
+    }
   })
 
   // SRD 5.2 weapons describe themselves with enrichers such as [[/attack extended]].

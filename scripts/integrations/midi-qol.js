@@ -44,8 +44,7 @@ export function getMidiItemData(weaponData) {
  * @returns {Promise<object>} the midi-qol workflow
  */
 export async function runDamageOnlyWorkflow(weaponData, damageRoll, damageType, targetToken, flavor) {
-  // itemData, unlike item, needs no saved document. midi-qol changes the object it
-  // is given (it deletes the activities), so each workflow gets its own
+  // a fresh copy per workflow: midi-qol deletes the activities from the object it is given
   const itemData = getMidiItemData(weaponData)
   return new MidiQOL.DamageOnlyWorkflow(
     weaponData.actor,
