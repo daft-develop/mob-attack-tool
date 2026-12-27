@@ -43,6 +43,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     this.mat.collapsibleCSS = 'mat-collapsible-content-closed'
     this.mat.collapsiblePlusMinus = 'plus'
 
+    this.mat.rollType = 'normal'
     this.mat.rollTypeSelection = { advantage: '', normal: 'selected', disadvantage: '' }
 
     this.mat.numTotalAttacks = 0
@@ -531,18 +532,24 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
       numAttack = 1
     }
     input.value = (delta < 0) ? Math.max(1, numAttack + delta) : numAttack + delta
-    this.#readWeaponFields()
+    this.#readForm()
     this.mat.localUpdate = true
     this.render()
   }
 
   /**
-   * Copy each weapon's use checkbox and number of attacks from the form into this.mat
-   * The weapon partial names them weapons.<weapon key>.use and .numAttack, so
-   * expandObject nests them by weapon key; weapon keys have no dots (see prepareMonsters)
+   * Copy each weapon's use checkbox and number of attacks, and the roll type, from the
+   * form into this.mat
+   * The weapon partial names its fields weapons.<weapon key>.use and .numAttack, so
+   * expandObject nests them by weapon key; weapon keys have no dots (see prepareMonsters).
+   * The roll type select is only there with the askRollType setting
    */
-  #readWeaponFields() {
-    const { weapons = {} } = expandObject(new FormDataExtended(this.element).object)
+  #readForm() {
+    const { weapons = {}, rollType } = expandObject(new FormDataExtended(this.element).object)
+    if (rollType) {
+      this.mat.rollType = rollType
+      this.mat.rollTypeSelection = { advantage: '', normal: '', disadvantage: '', [rollType]: 'selected' }
+    }
     for (const monster of Object.values(this.mat.monsters)) {
       for (const [key, weapon] of Object.entries(monster.weapons)) {
         if (!(key in weapons)) continue
@@ -577,9 +584,6 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
       this.mat.collapsiblePlusMinus = 'plus'
       this.mat.collapsibleCSS = 'mat-collapsible-content-closed'
     }
-    let rollTypeOptions = { advantage: '', normal: '', disadvantage: '' }
-    rollTypeOptions[$(this.element).find('[name=rollType]')[0]?.value ?? 'normal'] = 'selected'
-    this.mat.rollTypeSelection = rollTypeOptions
     this.mat.localUpdate = true
     this.render()
   }
@@ -618,7 +622,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // prepare data
     const selectedTokenIds = getSelectedTokenIds()
-    let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.element.querySelector('[name=rollType]')?.value)
+    let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.mat.rollType)
 
     // Create macro
     let key = Object.keys(mobAttackData.attacks)[0]
@@ -687,7 +691,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (checkTarget()) {
       const selectedTokenIds = getSelectedTokenIds()
-      let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.element.querySelector('[name=rollType]')?.value)
+      let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.mat.rollType)
       mobAttackData.event = event
       const mobRulesSetting = game.settings.get(moduleName, 'mobRules')
       if (game.settings.get(moduleName, 'mobRules') === 'individual') {
@@ -714,11 +718,14 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
         e.preventDefault()
         e.stopImmediatePropagation()
 
-        this.#readWeaponFields()
+        this.#readForm()
         this.mat.localUpdate = true
         this.render()
       })
     }
+
+    // keep the roll type in this.mat, for prepareMobAttack and the next render
+    this.element.querySelector('[name=rollType]')?.addEventListener('change', () => this.#readForm())
 
     const numMonsterInput = this.element.querySelectorAll('.numMonster')
     for (const input of numMonsterInput) {
