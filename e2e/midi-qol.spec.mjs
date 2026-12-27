@@ -150,8 +150,8 @@ test.describe.serial('midi-qol', () => {
         await useOnlyWeapons(dialog, [longswordIds[0]])
 
         const since = await lastMessageId(gm)
-        // mob rules rolls no attacks, so these stay queued until clearDice
-        await queueDice(gm, [15, 15, 15])
+        // mob rules rolls no attacks, so these d20s stay queued until clearDice
+        await queueDice(gm, [15, 15, 15], 20)
         await executeMobAttack(dialog)
         const isMidiCard = m => m.type.startsWith('midi-qol.') || m.content.includes('midi-qol-damage-card')
         await expect.poll(async () => (await messagesAfter(gm, since)).filter(isMidiCard).length, { timeout: 15_000 }).toBeGreaterThan(0)
