@@ -38,7 +38,7 @@ function mobAttackData(numAttacks) {
     numSelected: 4,
     selectedTokenIds: [{ tokenId: 'tok1' }],
     targets: [{ targetId: 'target1', targetAC: 12 }],
-    weapons: { w1: { name: 'Scimitar', type: 'weapon', actor: { id: 'a1', name: 'Goblin', getFlag: () => undefined } } },
+    weapons: { w1: { name: 'Scimitar', type: 'weapon', actor: { id: 'a1', name: 'Goblin', getFlag: () => undefined }, system: { activities: { getByType: () => [{ criticalThreshold: 20 }] } } } },
     attacks: { w1: [{ targetId: 'target1', targetNumAttacks: numAttacks }] },
   }
 }
@@ -194,6 +194,16 @@ describe('midi-qol with individual damage rolls', () => {
 
   it('labels the crits\' damage cards and not the normal hit\'s', async () => {
     await rollMobAttackIndividually(mobAttackData(3))
+    const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
+    expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, true, false])
+  })
+
+  // the attack rolls take the crit threshold from the attack activity, here 19
+  it('counts a natural 19 as a crit with the activity\'s crit threshold of 19', async () => {
+    naturals = [19, 20, 16]
+    const data = mobAttackData(3)
+    data.weapons.w1.system.activities.getByType = () => [{ criticalThreshold: 19 }]
+    await rollMobAttackIndividually(data)
     const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
     expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, true, false])
   })

@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { getActivityFromItem } from './core/attack.js'
 import { getAttackerForHit, getWeaponAttackers } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
 import { isMonsterToken } from './foundry/targets.js'
@@ -6,6 +7,7 @@ import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tok
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
 import { callOnUseMacroForHits, isMidiQolEnabled, runDamageOnlyWorkflow, waitForMidiRollComplete } from './integrations/midi-qol.js'
+import { getCritThreshold } from './system/dnd5e.js'
 import { getDamageFormulaAndType, sendChatMessage, getAttackBonus, getAttackData, getDamageOptions, getDamageMessageData, getTextFromAttackBonus } from './utils.js'
 
 export function rollMobAttackIndividually(data) {
@@ -53,14 +55,7 @@ async function rollMobAttackIndividuallySuspended(data) {
       let attackRoll, attackRollEvaluated = [], successfulAttackRolls = []
       let atkRollData = []
 
-      // Determine crit threshold
-      let critThreshold = 20
-      if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-      }
-      else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-      }
+      const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
 
       let tokenAttackList = []
       // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
@@ -204,14 +199,8 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
   // Check for midi-qol
   const midi_QOL_Active = isMidiQolEnabled()
 
-  // Determine crit threshold
-  let critThreshold = 20
-  if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-  }
-  else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-  }
+  // the same threshold the attack rolls counted numCrits with
+  const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
 
   // Process attack and damage rolls
   // let showAttackRolls = game.user.getFlag(moduleName, 'showIndividualAttackRolls') ?? game.settings.get(moduleName, 'showIndividualAttackRolls')
