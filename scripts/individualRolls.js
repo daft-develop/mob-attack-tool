@@ -1,6 +1,7 @@
 import { moduleName, templatePath } from './constants.js'
-import { getAttackerForHit } from './core/attackers.js'
+import { getAttackerForHit, getWeaponAttackers } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
+import { isMonsterToken } from './foundry/targets.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
@@ -62,6 +63,8 @@ async function rollMobAttackIndividuallySuspended(data) {
       }
 
       let tokenAttackList = []
+      // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
+      const attackers = getWeaponAttackers(data.selectedTokenIds, t => isMonsterToken(t, weaponData.actor), weaponData.actor.id)
       let discardedRollTotal
       let discarded = false
       for (let i = 0; i < availableAttacks; i++) {
@@ -83,9 +86,10 @@ async function rollMobAttackIndividuallySuspended(data) {
         }
 
         // Determine crits and natural 1s
-        // Also, make a list of tokens that successfully attacked for (animation) macro purposes
+        // Also, make a list of tokens that successfully attacked for (animation) macro purposes.
+        // Each token makes up to its share of the attacks, rounded up, so every hit has a token
         let attackToken
-        let availableTokens = data.selectedTokenIds.filter(t => (!tokenAttackList.includes(t) || (canvas.tokens.get(t.tokenId).actor.id === weaponData.actor.id && tokenAttackList.filter(atkToken => atkToken.tokenId === t.tokenId).length < Math.floor(availableAttacks / data.numSelected))))
+        let availableTokens = attackers.filter(t => (!tokenAttackList.includes(t) || tokenAttackList.filter(atkToken => atkToken.tokenId === t.tokenId).length < Math.ceil(availableAttacks / attackers.length)))
         if (attackRollEvaluated[i].total - finalAttackBonus >= critThreshold) {
           numCrits++
           numHitAttacks += 1

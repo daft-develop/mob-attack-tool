@@ -1,5 +1,6 @@
 import { moduleName } from '../constants.js'
 import { sumTargetAttacks } from '../core/attack-totals.js'
+import { isSameMonster } from '../core/monsters.js'
 import { getTargetActor, withoutTargetedClones } from '../integrations/multilevel-tokens.js'
 
 const { duplicate } = foundry.utils
@@ -99,6 +100,18 @@ export function selectTokens(tokenIds) {
   for (const tokenId of tokenIds) {
     canvas.tokens.get(tokenId)?.control({ releaseOthers: false })
   }
+}
+
+/**
+ * Whether a mob's token belongs to a monster: its actor is the same monster as
+ * the given actor (isSameMonster), e.g. the actor of the weapon being rolled
+ * @param {{tokenId: string}} tokenEntry - a selectedTokenIds entry
+ * @param {Actor5e} actor - one of the monster's actors
+ * @returns {boolean} false when the token isn't on the scene or has no actor
+ */
+export function isMonsterToken(tokenEntry, actor) {
+  const tokenActor = canvas.tokens.get(tokenEntry.tokenId)?.actor
+  return Boolean(tokenActor) && isSameMonster(tokenActor, actor)
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { findLocatedWeapon, getSelectedTokenIds, getSelectedTokens, selectTokens } from '../../scripts/foundry/targets.js'
+import { findLocatedWeapon, getSelectedTokenIds, getSelectedTokens, isMonsterToken, selectTokens } from '../../scripts/foundry/targets.js'
+import { actor, installMocks, weapon } from './support/dnd5e-mocks.js'
 
 const makeToken = (id, actorId) => ({
   id,
@@ -135,5 +136,32 @@ describe('findLocatedWeapon', () => {
     const scimitar = { id: 'w1', name: 'Scimitar' }
     const goblin = { id: 'goblin', items: itemsOf([scimitar]) }
     expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'goblin~2-w1' }, [{ actor: goblin }], worldActors([]))).toBe(scimitar)
+  })
+})
+
+describe('isMonsterToken', () => {
+  // two unlinked tokens of one actor: the second has an extra weapon, so it is a token group of its own
+  const plain = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
+  const armed = actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6 + 2')])
+  let settings
+
+  beforeEach(() => {
+    settings = installMocks()
+    globalThis.canvas = { tokens: { get: id => ({ t1: { actor: plain }, t2: { actor: armed }, t3: { actor: null } })[id] } }
+  })
+
+  it('tells a token group\'s tokens from another group\'s of the same actor', () => {
+    expect(isMonsterToken({ tokenId: 't2' }, armed)).toBe(true)
+    expect(isMonsterToken({ tokenId: 't1' }, armed)).toBe(false)
+  })
+
+  it('matches every token of the actor with splitMobsByWeapons off', () => {
+    settings.splitMobsByWeapons = false
+    expect(isMonsterToken({ tokenId: 't1' }, armed)).toBe(true)
+  })
+
+  it('is false for a token that is gone or has no actor', () => {
+    expect(isMonsterToken({ tokenId: 'gone' }, plain)).toBe(false)
+    expect(isMonsterToken({ tokenId: 't3' }, plain)).toBe(false)
   })
 })
