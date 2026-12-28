@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { prepareMobAttack } from '../../scripts/ui/dialog/dialog-context.js'
 
 // With a saved mob loaded, the attack uses the dialog's actors and the
-// saved mob's token count (11.1 / f0a9ea6)
+// saved mob's token count
 let settings
 
 beforeEach(() => {
