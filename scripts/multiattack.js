@@ -16,14 +16,26 @@ export async function flattenMultiExtraDesc(actor) {
   return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
 }
 
-// number words the parser reads
+// number words the parser reads, and digits ("makes 2 pincer attacks", as dnd5e's SRD 5.2
+// Chuul has it)
 const dictStrNum = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
-const numberWords = Object.keys(dictStrNum).join('|')
-// The opening clause: the first number word that leads up to "attack(s)" without a
-// sentence or clause break, and the words between them, e.g. "three melee attacks"
+const spelledNumbers = Object.keys(dictStrNum).join('|')
+const numberWords = `${spelledNumbers}|\\d+`
+/**
+ * The number a number word or digits stand for
+ * @param {string} [word] - a match of numberWords
+ * @returns {number|undefined} the number, or undefined for no word
+ */
+function toNumber(word) {
+  return dictStrNum[word] ?? (/^\d+$/.test(word ?? ``) ? Number(word) : undefined)
+}
+// The opening clause: the first number that leads up to "attack(s)" without a sentence or
+// clause break or another number, and the words between them, e.g. "three melee attacks"
 // (kind "melee"), "two scimitar attacks" (kind "scimitar") or "one attack" (no kind). The
-// kind is optional and lazy, so it ends at the first "attack(s)"
-const headPattern = new RegExp(`\\b(${numberWords}) (?:([^.:;,]*?) )??attacks?\\b`)
+// kind is optional and lazy, so it ends at the first "attack(s)". With no number in it, a
+// distance or spell level earlier in the clause ("moves up to 10 feet and makes two ...")
+// isn't the count
+const headPattern = new RegExp(`\\b(${numberWords}) (?:((?:(?!\\b(?:${numberWords})\\b)[^.:;,])*?) )??attacks?\\b`)
 // Where a weapon's words end: at a clause break (a dash too: "- one with its snake hair and
 // two with its shortsword -"), "and" or "or"
 const partEnd = `(?=[,.:;]| [-–—](?: |$)| and | or |$)`
@@ -35,8 +47,11 @@ const partPattern = new RegExp(`(?:\\b(${numberWords}) (?:attacks? )?)?(?:with )
 // Each gives the same groups as partPattern: number, weapon words, "twice"
 const specialPartPatterns = [
   // SRD 5.1 Xorn: "makes three claw attacks and one bite attack", a second
-  // "<number> <weapon> attack" clause after the opening one
-  new RegExp(`\\band (${numberWords}) ([a-z][a-z' -]*?) attacks?()\\b`, 'g'),
+  // "<number> <weapon> attack" clause after the opening one. SRD 5.2 lists more of them
+  // ("one ram attack, one bite attack, and one claw attack") and may repeat the verb
+  // (Roper: "makes two tentacle attacks, uses reel, and makes two bite attacks"). Not a share
+  // of the attacks: "three attacks, two of which can be shield bash attacks"
+  new RegExp(`(?:,|\\band)(?: and)?(?: makes)? (${numberWords}) (?!of\\b)([a-z][a-z' -]*?) attacks?()\\b`, 'g'),
   // SRD 5.1 Behir: "one with its bite and one to constrict", an attack named by its verb
   new RegExp(`\\b(${numberWords}) to ([a-z][a-z' -]*?)()${partEnd}`, 'g'),
   // SRD 5.1 Veteran: "If it has a shortsword drawn, it can also make a shortsword attack",
@@ -57,16 +72,34 @@ const formSentencePattern = /^in [a-z' -]+ form,/
 const bareOrPattern = new RegExp(`^ or (?!(?:its|uses?|makes?|${numberWords})\\b)([a-z][a-z' -]*?)(?: \\([^)]*\\))?${partEnd}`)
 // A limit on one weapon: "only one of which can be with its tusks", "... can be a bite attack"
 const limitPattern = /,? only one of which can be (?:with its |an? )?([a-z][a-z' -]*?)(?: attack)?(?=[,.:;]|$)/
+// SRD 5.2: the weapons that make the attacks, in any mix: "makes two attacks, using scimitar
+// or shortbow in any combination", "... using bite, claw, or harpoon ...". Tarrasque gives
+// those attacks their own count: "one bite attack and three other attacks, using claw or tail"
+const usingPattern = new RegExp(`(?: and (${numberWords}) other attacks)?,? using (?:its )?([a-z][a-z' ,-]*?) in any combination`)
 // A limit on every weapon: "each one with a different weapon"
 const eachDifferentPattern = /\beach (?:one )?with a different weapon\b/
 // A sentence that lets a weapon replace an attack: "It can use Hurl Flame in place of any
 // melee attack", "... its claws in place of one other attack", "... in place of one longsword
 // attack". The weapon, whether it replaces one attack or any, and the attacks it may replace
 const substitutePattern = /\buse (?:its )?([a-z][a-z' -]*?) in place of (one|any)(?: other)?(?: ([a-z][a-z' -]*?))? attack\b/
+// The same in SRD 5.2: "It can replace one attack with a Tail attack", "... any attack with a
+// use of Poisonous Spittle", "... the Claw attack with a use of Fire Breath if available".
+// Whether it replaces one attack or any, the attacks it may replace, and the weapon. It is a
+// sentence of its own, so a sentence that only ends with one keeps its attacks
+const replacePattern = /^it can replace (one|any|the) (?:([a-z][a-z' -]*?) )?attack with (?:a use of |an? )?(.+?)(?: attack)?(?: if available)?$/
 // Where an alternative to the main option starts, inside a sentence: an "or" before a verb
-// ("... or uses its Hurl Flame twice") or a number ("... melee attacks or two ranged attacks",
-// "... one with its hooves or two with its longbow")
-const alternativeSplit = new RegExp(` or (?=(?:uses?|makes?|${numberWords}) )`)
+// ("... or uses its Hurl Flame twice", SRD 5.2 "..., or it makes two Hurl Flame attacks") or
+// a number ("... melee attacks or two ranged attacks", "... one with its hooves or two with
+// its longbow"). Only a spelled-out number: digits are more often a range ("within 5 or 10
+// feet")
+const alternativeSplit = new RegExp(` or (?=(?:it )?(?:uses?|makes?|${spelledNumbers}) )`)
+// An alternative that depends on something the dialog can't know, such as SRD 5.2 Clay
+// Golem's "or it makes three Slam attacks if it used Hasten this turn"; it isn't offered
+const conditionalPattern = /\bif\b/
+// dnd5e's summoned creatures give their count after the text, as an inline roll of the summon
+// level: "The insect makes a number of attacks equal to half this spell's level (round down).
+// Number of attacks: 2". It stands in for "a number of"; 0 (not summoned) isn't a count
+const summonCountPattern = /\bnumber of attacks: (\d+)\b/
 
 /**
  * Whether an actor has a Multiattack item
@@ -136,19 +169,27 @@ export function parseMultiattackText(desc) {
   const mainSentences = []
   const alternatives = []
   const substitutes = []
-  for (const sentence of desc.toLowerCase().split(/\.(?:\s+|$)/)) {
+  let text = desc.toLowerCase()
+  const summonCount = text.match(summonCountPattern)
+  if (summonCount && Number(summonCount[1]) > 0) {
+    text = text.replace(summonCountPattern, ``).replace(/\ba number of\b/, summonCount[1])
+  }
+  for (const sentence of text.split(/\.(?:\s+|$)/)) {
     if (!sentence) continue
     const substitute = sentence.match(substitutePattern)
+    const replace = sentence.match(replacePattern)
     // "Or the captain makes two ranged attacks with its daggers."
     if (/^(?:or|alternatively)\b/.test(sentence)) alternatives.push(sentence)
     else if (formSentencePattern.test(sentence) && mainSentences.length) alternatives.push(sentence)
     else if (substitute) substitutes.push({ name: substitute[1], one: substitute[2] === `one`, of: substitute[3] ?? `` })
+    else if (replace) substitutes.push({ name: replace[3], one: replace[1] !== `any`, of: replace[2] ?? `` })
     else mainSentences.push(sentence)
   }
   const [main, ...inlineAlternatives] = mainSentences.join('. ').split(alternativeSplit)
   return {
     main: parseOption(main),
-    alternatives: [...inlineAlternatives, ...alternatives].map(parseOption),
+    // an inline alternative carries the main sentences after it, so only its own is checked
+    alternatives: [...inlineAlternatives, ...alternatives].filter(alt => !conditionalPattern.test(alt.split('. ')[0])).map(parseOption),
     substitutes,
   }
 }
@@ -185,6 +226,9 @@ function parseOption(text) {
   // a limit names a weapon with "its", so take it out before reading the parts
   const limit = rest.match(limitPattern)
   if (limit) rest = rest.slice(0, limit.index) + rest.slice(limit.index + limit[0].length)
+  // so is a "using ... in any combination" list, whose weapons share the option's attacks
+  const using = rest.match(usingPattern)
+  if (using) rest = rest.slice(0, using.index) + rest.slice(using.index + using[0].length)
   // each part, in text order, and whether an "or" stands between it and the part before it
   const matches = [partPattern, ...specialPartPatterns].flatMap(pattern => [...rest.matchAll(pattern)])
     .sort((a, b) => a.index - b.index)
@@ -195,7 +239,7 @@ function parseOption(text) {
     found.push({
       name: part[2],
       // "a"/"an" in "can also make a shortsword attack" is one attack
-      count: part[3] ? 2 : dictStrNum[part[1]] ?? (/^an?$/.test(part[1] ?? ``) ? 1 : undefined),
+      count: part[3] ? 2 : toNumber(part[1]) ?? (/^an?$/.test(part[1] ?? ``) ? 1 : undefined),
       orBefore: previous !== undefined && /\bor\b/.test(rest.slice(previous.end, part.index)),
       end,
     })
@@ -208,13 +252,26 @@ function parseOption(text) {
     count,
     choice: orBefore || found[i + 1]?.orBefore === true,
   }))
+  if (using) {
+    for (const name of splitWeaponList(using[2])) parts.push({ name, count: toNumber(using[1]), choice: true })
+  }
   return {
-    total: dictStrNum[head?.[1]],
+    total: toNumber(head?.[1]),
     kind: head?.[2] ?? ``,
     parts,
     limits: limit ? [{ name: limit[1], max: 1 }] : [],
     maxEach: eachDifferentPattern.test(rest) ? 1 : undefined,
   }
+}
+
+/**
+ * The weapons a list in Multiattack text names, SRD 5.2 style: "javelin or morningstar",
+ * "bite, claw, or harpoon", "scimitar and pistol"
+ * @param {string} list - the list, in lower case
+ * @returns {string[]} the weapons as the text names them
+ */
+function splitWeaponList(list) {
+  return list.split(/,? (?:or|and) |, /)
 }
 
 /**
@@ -259,16 +316,19 @@ function parseMultiattack(weaponData, { main, alternatives, substitutes }) {
  * @param {Item5e} weaponData - the weapon, an item on its actor
  * @param {MultiattackOption} option - an option of the weapon's Multiattack
  * @param {MultiattackOption} main - the Multiattack's main option, for a total the option lacks
- * @returns {{count: number, choice: boolean, max?: number}|undefined} the number of attacks,
- *   whether the weapon is one of a choice and the most of them it may make, or undefined
- *   when the option doesn't have the weapon
+ * @returns {{count: number, choice: boolean, max?: number, part?: object}|undefined} the
+ *   number of attacks, whether the weapon is one of a choice, the most of them it may make and
+ *   the part that names it, or undefined when the option doesn't have the weapon
  */
 function attacksInOption(weaponData, option, main) {
   const isWeapon = weaponNameMatcher(weaponData.name)
   const part = option.parts.find(p => isWeapon(p.name))
-  if (part) return { count: part.count ?? option.total ?? main.total, choice: part.choice }
+  if (part) return { count: part.count ?? option.total ?? main.total, choice: part.choice, part }
   // "two scimitar attacks"
   if (isWeapon(option.kind)) return { count: option.total, choice: false }
+  // SRD 5.2 Bugbear Stalker: "two javelin or morningstar attacks", a choice of the weapons
+  // the kind names, which detectMultiattacks fills
+  if (splitWeaponList(option.kind).some(isWeapon)) return { count: option.total, choice: true }
   // "makes two melee attacks." or "makes three attacks." names no weapon: any weapon of
   // the kind, or any weapon but a spell, may make them, a choice detectMultiattacks fills
   if (option.parts.length || option.total === undefined) return undefined
@@ -305,8 +365,25 @@ function checkBestOption(actorWeapons, { main, alternatives }, detected, average
   const optionAttacks = [main, ...alternatives].map(option => Object.fromEntries(Object.entries(actorWeapons)
     .map(([id, weapon]) => [id, attacksInOption(weapon, option, main)])
     .filter(([, attacks]) => attacks)))
-  // each option's choice, filled, and its damage with it
-  const filled = optionAttacks.map(attacks => fillChoice(Object.entries(attacks).filter(([, { choice }]) => choice), averageDamage))
+  // a weapon the text names may be more than one item, such as "Javelin (Melee)" and "Javelin
+  // (Ranged)" for "two ranged attacks with its javelins": they share the part's attacks, a
+  // choice of their own, rather than each making all of them
+  for (const attacks of optionAttacks) {
+    for (const entry of Object.values(attacks)) {
+      if (entry.part && !entry.choice && Object.values(attacks).filter(other => other.part === entry.part).length > 1) {
+        entry.choice = true
+        entry.group = entry.part
+      }
+    }
+  }
+  // each option's choices, each filled, and its damage with them
+  const filled = optionAttacks.map((attacks) => {
+    const groups = new Map()
+    for (const [id, entry] of Object.entries(attacks)) {
+      if (entry.choice) groups.set(entry.group, [...(groups.get(entry.group) ?? []), [id, entry]])
+    }
+    return Object.assign({}, ...[...groups.values()].map(choices => fillChoice(choices, averageDamage)))
+  })
   const scores = optionAttacks.map((attacks, i) => Object.entries(attacks)
     .reduce((sum, [id, { count, choice }]) => sum + (choice ? filled[i][id] ?? 0 : count) * averageDamage(id), 0))
   const best = scores.indexOf(Math.max(...scores))

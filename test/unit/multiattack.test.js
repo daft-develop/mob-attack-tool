@@ -127,4 +127,43 @@ describe('parseMultiattackText', () => {
   it('has no total without a number word before "attacks"', () => {
     expect(parseMultiattackText('The hydra makes as many bite attacks as it has heads.').main.total).toBeUndefined()
   })
+
+  it('reads digits as a count, but not a number earlier in the clause', () => {
+    expect(parseMultiattackText('The chuul makes 2 pincer attacks.').main).toMatchObject({ total: 2, kind: 'pincer' })
+    expect(parseMultiattackText('The knight moves up to 10 feet and makes two longsword attacks.').main)
+      .toMatchObject({ total: 2, kind: 'longsword' })
+  })
+
+  it('reads the weapons of a "using ... in any combination" list as a choice, with or without "its"', () => {
+    const choice = names => names.map(name => ({ name, count: undefined, choice: true }))
+    expect(parseMultiattackText('The merrow makes two attacks, using bite, claw, or harpoon in any combination.').main)
+      .toMatchObject({ total: 2, parts: choice(['bite', 'claw', 'harpoon']) })
+    expect(parseMultiattackText('The beast makes two attacks, using its claw or bite in any combination.').main.parts)
+      .toEqual(choice(['claw', 'bite']))
+  })
+
+  it('reads a list of "<number> <weapon> attack" clauses, but not a share of the attacks', () => {
+    expect(parseMultiattackText('The chimera makes one ram attack, one bite attack, and one claw attack.').main.parts)
+      .toEqual([{ name: 'bite', count: 1, choice: false }, { name: 'claw', count: 1, choice: false }])
+    expect(parseMultiattackText('The knight makes three attacks, two of which can be shield bash attacks.').main.parts).toEqual([])
+  })
+
+  it('leaves out an alternative with a condition, but not for a condition in a later sentence', () => {
+    expect(parseMultiattackText('The golem makes two slam attacks, or it makes three slam attacks if it used hasten.').alternatives).toEqual([])
+    expect(parseMultiattackText('The ogre makes two greatclub attacks or two javelin attacks. If it has a shortsword drawn, it can also make a shortsword attack.').alternatives)
+      .toMatchObject([{ total: 2, kind: 'javelin' }])
+  })
+
+  it('reads a summoned creature\'s "Number of attacks" as its count, but not 0', () => {
+    expect(parseMultiattackText('The spirit makes a number of Rend attacks equal to half the spell\'s level (round down), and it uses Breath Weapon. Number of attacks: 2').main)
+      .toMatchObject({ total: 2, kind: 'rend' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 3').main)
+      .toMatchObject({ total: 3, kind: '' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 0').main.total)
+      .toBeUndefined()
+  })
+
+  it('doesn\'t split an alternative at a range of digits', () => {
+    expect(parseMultiattackText('The hound makes two bite attacks against targets within 5 or 10 feet.').alternatives).toEqual([])
+  })
 })
