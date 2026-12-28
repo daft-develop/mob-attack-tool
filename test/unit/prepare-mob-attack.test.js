@@ -96,6 +96,14 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
     expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', itemId: 'scimitar', tokenId: 'token-b' }])
   })
 
+  it('adds the token group\'s tokens to its locators', async () => {
+    const scimitar = item('scimitar', 'Scimitar', 'goblin')
+    Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-a' } })
+    const monsters = { goblin: { tokenIds: ['token-a', 'token-b'], weapons: { scimitar: entry(true) } } }
+    const data = await prepareMobAttack([], { scimitar }, { scimitar: 1 }, [], 12, 1, monsters)
+    expect(data.weaponLocators[0]).toMatchObject({ tokenId: 'token-a', tokenIds: ['token-a', 'token-b'] })
+  })
+
   // a target's entries are copies of the dialog's, one per attack (see getTargetData)
   it('counts a target\'s attacks by entry, and gives each checked entry one locator', async () => {
     const weapons = { longsword: item('longsword', 'Longsword', 'knight', true) }

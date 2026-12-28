@@ -4,7 +4,7 @@ import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, getRangeText, isMobAttackItem } from '../../core/attack.js'
 import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
 import { countTargetAttacks } from '../../core/attack-totals.js'
-import { getMonsterKeys } from '../../core/monsters.js'
+import { findWeaponMonster, getMonsterKeys } from '../../core/monsters.js'
 import { getTextFromAttackBonus } from '../../core/roll-math.js'
 import { detectMultiattacks, flattenMultiExtraDesc } from '../../multiattack.js'
 
@@ -215,8 +215,17 @@ export async function prepareMobAttack(selectedTokenIds, weapons, availableAttac
         attacks[key].push({ targetId: null, targetNumAttacks: availableAttacks[weaponKey] * numAttacksMultiplier })
       }
       // itemId finds the weapon when the macro runs, even renamed (see findLocatedWeapon);
-      // tokenId (left out for world actors) finds this token group's weapon
-      weaponLocators.push({ actorID: weaponData.actor.id, weaponName: weaponData.name, weaponID: key, itemId: weaponData.id, tokenId: weaponData.actor.isToken ? weaponData.actor.token.id : undefined })
+      // tokenId and the group's tokenIds (left out for world actors) find this token group's
+      // weapon on any of its tokens; older macros have tokenId alone
+      const tokenIds = findWeaponMonster(monsters, weaponKey)?.tokenIds
+      weaponLocators.push({
+        actorID: weaponData.actor.id,
+        weaponName: weaponData.name,
+        weaponID: key,
+        itemId: weaponData.id,
+        tokenId: weaponData.actor.isToken ? weaponData.actor.token.id : undefined,
+        tokenIds: tokenIds?.length ? tokenIds : undefined,
+      })
     }
   }
   let withAdvantage = false

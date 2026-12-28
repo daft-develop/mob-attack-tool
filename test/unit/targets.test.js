@@ -86,6 +86,18 @@ describe('findLocatedWeapon', () => {
     expect(findLocatedWeapon({ actorID: 'goblin', weaponName: 'Scimitar', tokenId: 'gone' }, tokens, worldActors([])).id).toBe('goblin-Scimitar')
   })
 
+  // 16.8.2: group 1 is T1 and T2 with a plain scimitar, group 2 is T3 with it edited; the
+  // macro was exported from T1, which is gone, and T3 and T2 are selected
+  it('prefers any selected token of the exported token group over another group\'s', () => {
+    const plain = actorWith('goblin', 'Scimitar')
+    const edited = { id: 'goblin', items: { get: id => (id === 'goblin-Scimitar' ? { id: 'edited', name: 'Scimitar' } : undefined), getName: name => ({ id: 'edited', name }) } }
+    const tokens = [{ id: 't3', actor: edited }, { id: 't2', actor: plain }]
+    const locator = { actorID: 'goblin', weaponName: 'Scimitar', itemId: 'goblin-Scimitar', tokenId: 't1', tokenIds: ['t1', 't2'] }
+    expect(findLocatedWeapon(locator, tokens, worldActors([])).id).toBe('goblin-Scimitar')
+    // an older macro, with tokenId alone, still takes the first selected token
+    expect(findLocatedWeapon({ ...locator, tokenIds: undefined }, tokens, worldActors([])).id).toBe('edited')
+  })
+
   it('ignores selected tokens of other actors', () => {
     const weapon = findLocatedWeapon({ actorID: 'goblin', weaponName: 'Club' }, [{ actor: actorWith('ogre', 'Club') }], worldActors([actorWith('goblin', 'Club')]))
     expect(weapon.id).toBe('goblin-Club')
