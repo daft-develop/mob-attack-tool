@@ -96,6 +96,10 @@ const alternativeSplit = new RegExp(` or (?=(?:it )?(?:uses?|makes?|${spelledNum
 // An alternative that depends on something the dialog can't know, such as SRD 5.2 Clay
 // Golem's "or it makes three Slam attacks if it used Hasten this turn"; it isn't offered
 const conditionalPattern = /\bif\b/
+// dnd5e's summoned creatures give their count after the text, as an inline roll of the summon
+// level: "The insect makes a number of attacks equal to half this spell's level (round down).
+// Number of attacks: 2". It stands in for "a number of"; 0 (not summoned) isn't a count
+const summonCountPattern = /\bnumber of attacks: (\d+)\b/
 
 /**
  * Whether an actor has a Multiattack item
@@ -165,7 +169,12 @@ export function parseMultiattackText(desc) {
   const mainSentences = []
   const alternatives = []
   const substitutes = []
-  for (const sentence of desc.toLowerCase().split(/\.(?:\s+|$)/)) {
+  let text = desc.toLowerCase()
+  const summonCount = text.match(summonCountPattern)
+  if (summonCount && Number(summonCount[1]) > 0) {
+    text = text.replace(summonCountPattern, ``).replace(/\ba number of\b/, summonCount[1])
+  }
+  for (const sentence of text.split(/\.(?:\s+|$)/)) {
     if (!sentence) continue
     const substitute = sentence.match(substitutePattern)
     const replace = sentence.match(replacePattern)

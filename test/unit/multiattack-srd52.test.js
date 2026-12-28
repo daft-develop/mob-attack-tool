@@ -207,7 +207,8 @@ const srd52Multiattacks = [
   {
     // a summoned creature (the Giant Insect spell): the count comes from the spell level, so
     // nothing is counted and the highest-damage weapon is checked. dnd5eDesc adds its own
-    // "Number of attacks: 0"; read the same
+    // "Number of attacks: 0", an inline roll of the summon level; 0 (not summoned) is read
+    // the same, and a summoned creature's count is read as its number of attacks
     monster: 'Giant Insect',
     desc: 'The insect makes a number of attacks equal to half this spell\'s level (round down).',
     dnd5eDesc: 'The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 0',

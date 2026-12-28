@@ -154,6 +154,15 @@ describe('parseMultiattackText', () => {
       .toMatchObject([{ total: 2, kind: 'javelin' }])
   })
 
+  it('reads a summoned creature\'s "Number of attacks" as its count, but not 0', () => {
+    expect(parseMultiattackText('The spirit makes a number of Rend attacks equal to half the spell\'s level (round down), and it uses Breath Weapon. Number of attacks: 2').main)
+      .toMatchObject({ total: 2, kind: 'rend' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 3').main)
+      .toMatchObject({ total: 3, kind: '' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 0').main.total)
+      .toBeUndefined()
+  })
+
   it('doesn\'t split an alternative at a range of digits', () => {
     expect(parseMultiattackText('The hound makes two bite attacks against targets within 5 or 10 feet.').alternatives).toEqual([])
   })
