@@ -15,6 +15,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [['list']],
   outputDir: `test-results/${target.name}`,
+  // text snapshots, named by the test (e.g. by compendium pack), not by platform
+  snapshotPathTemplate: '{testDir}/__snapshots__/{testFileName}/{arg}{ext}',
   use: {
     baseURL: `http://localhost:${settings.port}`,
     channel: settings.browserChannel,
