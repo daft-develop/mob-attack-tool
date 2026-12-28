@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { findMonsterActor, findMonsterActors, findWeaponMonster, getMonsterKeys, getTokensToRelease, isSameMonster } from '../../scripts/core/monsters.js'
+import { findMonsterActor, findMonsterActors, findWeaponMonster, getMonsterKeys, getTokensToRelease, getTokensToReselect, isSameMonster } from '../../scripts/core/monsters.js'
 import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 import { actor, feature, installMocks, weapon } from './support/dnd5e-mocks.js'
 
@@ -230,5 +230,25 @@ describe('getTokensToRelease', () => {
 
   it('releases every token at 0', () => {
     expect(getTokensToRelease([t1, t2], [a1, a2], 0)).toEqual([t2, t1])
+  })
+})
+
+describe('getTokensToReselect', () => {
+  it('selects back one token per actor added', () => {
+    expect(getTokensToReselect(2, 2, 4)).toBe(2)
+  })
+
+  // a saved mob of 5 with 2 tokens selected: raising to 6 adds one actor, so one token at most
+  it('selects back no more tokens than the actors added', () => {
+    expect(getTokensToReselect(2, 5, 6)).toBe(1)
+  })
+
+  it('selects back no more tokens than it takes for one per actor', () => {
+    expect(getTokensToReselect(3, 2, 4)).toBe(1)
+    expect(getTokensToReselect(4, 2, 4)).toBe(0)
+  })
+
+  it('never asks for a negative number', () => {
+    expect(getTokensToReselect(5, 2, 3)).toBe(0)
   })
 })

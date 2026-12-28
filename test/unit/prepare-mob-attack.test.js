@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { prepareMobAttack } from '../../scripts/ui/dialog/dialog-context.js'
 
 // With a saved mob loaded, the attack uses the dialog's actors and the
-// saved mob's token count (11.1 / f0a9ea6)
+// saved mob's token count
 let settings
 
 beforeEach(() => {
@@ -94,6 +94,14 @@ describe('prepareMobAttack reads the dialog\'s weapon entries by weapon key', ()
     const monsters = { goblin: { weapons: { scimitar: entry(true) } } }
     const data = await prepareMobAttack([], { scimitar }, { scimitar: 1 }, [], 12, 1, monsters)
     expect(data.weaponLocators).toEqual([{ actorID: 'goblin', weaponName: 'Scimitar', weaponID: 'scimitar', itemId: 'scimitar', tokenId: 'token-b' }])
+  })
+
+  it('adds the token group\'s tokens to its locators', async () => {
+    const scimitar = item('scimitar', 'Scimitar', 'goblin')
+    Object.assign(scimitar.actor, { isToken: true, token: { id: 'token-a' } })
+    const monsters = { goblin: { tokenIds: ['token-a', 'token-b'], weapons: { scimitar: entry(true) } } }
+    const data = await prepareMobAttack([], { scimitar }, { scimitar: 1 }, [], 12, 1, monsters)
+    expect(data.weaponLocators[0]).toMatchObject({ tokenId: 'token-a', tokenIds: ['token-a', 'token-b'] })
   })
 
   // a target's entries are copies of the dialog's, one per attack (see getTargetData)

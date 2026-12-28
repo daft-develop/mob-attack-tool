@@ -1,5 +1,6 @@
 import { moduleName } from '../constants.js'
 import { sumTargetAttacks } from '../core/attack-totals.js'
+import { isSameMonster } from '../core/monsters.js'
 import { getTargetActor, withoutTargetedClones } from '../integrations/multilevel-tokens.js'
 
 const { duplicate } = foundry.utils
@@ -102,6 +103,18 @@ export function selectTokens(tokenIds) {
 }
 
 /**
+ * Whether a mob's token belongs to a monster: its actor is the same monster as
+ * the given actor (isSameMonster), e.g. the actor of the weapon being rolled
+ * @param {{tokenId: string}} tokenEntry - a selectedTokenIds entry
+ * @param {Actor5e} actor - one of the monster's actors
+ * @returns {boolean} false when the token isn't on the scene or has no actor
+ */
+export function isMonsterToken(tokenEntry, actor) {
+  const tokenActor = canvas.tokens.get(tokenEntry.tokenId)?.actor
+  return Boolean(tokenActor) && isSameMonster(tokenActor, actor)
+}
+
+/**
  * The currently selected (controlled) tokens that can attack
  * Tokens without an actor (e.g. their actor was deleted) are left out
  * @returns {Token5e[]} the selected tokens with an actor
@@ -122,17 +135,21 @@ export function getSelectedTokenIds() {
  * Find the weapon an exported mob attack macro refers to
  * Looks on the selected tokens' actors first, so items added or renamed on
  * an unlinked token are found: the token the macro was exported from, when
- * it's selected, then the others. Falls back to the world actor. On each, by
+ * it's selected, then the other tokens of its token group, then the others.
+ * Falls back to the world actor. On each, by
  * item id first, so a weapon renamed since the export is still found, then by
  * name, for an item added to each token on its own (a new id on every token)
- * @param {{actorID: string, weaponName: string, weaponID: string, itemId?: string, tokenId?: string}} locator - a weaponLocators entry from the macro
+ * @param {{actorID: string, weaponName: string, weaponID: string, itemId?: string, tokenId?: string, tokenIds?: string[]}} locator - a weaponLocators entry from the macro
  * @param {Token5e[]} [tokens] - tokens to search, the selected tokens by default
  * @param {Collection<Actor5e>} [worldActors] - world actors, game.actors by default
  * @returns {Item5e|undefined} the weapon, or undefined if no actor has it
  */
 export function findLocatedWeapon(locator, tokens = getSelectedTokens(), worldActors = game.actors) {
-  const exportedFrom = tokens.find(token => locator.tokenId && token.id === locator.tokenId)
-  if (exportedFrom) tokens = [exportedFrom, ...tokens]
+  // the token the macro was exported from, then its group's other tokens
+  const groupIds = [locator.tokenId, ...(locator.tokenIds ?? [])].filter(Boolean)
+  const groupTokens = tokens.filter(token => groupIds.includes(token.id))
+    .sort((a, b) => groupIds.indexOf(a.id) - groupIds.indexOf(b.id))
+  tokens = [...groupTokens, ...tokens]
   const tokenActors = tokens.map(token => token.actor).filter(actor => actor?.id === locator.actorID)
   const itemId = getLocatorItemId(locator)
   const byId = actor => (itemId ? actor.items.get(itemId) : undefined)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getAttackerForHit } from '../../scripts/core/attackers.js'
+import { getAttackerForHit, getWeaponAttackers } from '../../scripts/core/attackers.js'
 
 const tokens = [{ tokenId: 'a' }, { tokenId: 'b' }]
 
@@ -16,5 +16,22 @@ describe('getAttackerForHit', () => {
 
   it('returns undefined when no token was recorded', () => {
     expect(getAttackerForHit([], 0)).toBeUndefined()
+  })
+})
+
+describe('getWeaponAttackers', () => {
+  const selected = [{ tokenId: 'a', actorId: 'goblin' }, { tokenId: 'b', actorId: 'ogre' }, { tokenId: 'c', actorId: 'goblin' }]
+
+  it('keeps the tokens of the weapon\'s monster', () => {
+    expect(getWeaponAttackers(selected, t => t.tokenId !== 'b', 'goblin')).toEqual([selected[0], selected[2]])
+  })
+
+  // e.g. a macro's weapon found on the world actor, while the goblin tokens have edited items
+  it('falls back to the tokens of the weapon\'s actor when none is the monster\'s', () => {
+    expect(getWeaponAttackers(selected, () => false, 'goblin')).toEqual([selected[0], selected[2]])
+  })
+
+  it('falls back to every selected token when none is the actor\'s either', () => {
+    expect(getWeaponAttackers(selected, () => false, 'troll')).toBe(selected)
   })
 })

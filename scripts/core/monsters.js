@@ -116,6 +116,21 @@ export function getTokensToRelease(tokens, monsterActors, count) {
 }
 
 /**
+ * How many released tokens to select back when the dialog raises a monster's count
+ * Each reselected token brings its actor into the mob, so it is no more than the
+ * actors to add, and no more than the tokens it takes for one selected token per
+ * actor. A saved mob may have more actors than selected tokens; then the extra
+ * actors are copies, and the tokens beyond them stay released
+ * @param {number} tokenCount - how many of the monster's tokens are selected
+ * @param {number} actorCount - how many actors the monster has
+ * @param {number} count - the new number of the monster's actors
+ * @returns {number} the most released tokens to select back
+ */
+export function getTokensToReselect(tokenCount, actorCount, count) {
+  return Math.max(0, Math.min(count - actorCount, count - tokenCount))
+}
+
+/**
  * Whether two actors belong to the same monster: the same actor id and, unless
  * the splitMobsByWeapons setting is off, the same attack items, e.g. a saved
  * mob's world actor and an unchanged unlinked token

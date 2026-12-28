@@ -1,5 +1,7 @@
 import { moduleName, templatePath } from './constants.js'
+import { getWeaponAttackers } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
+import { isMonsterToken } from './foundry/targets.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
@@ -61,7 +63,8 @@ async function rollMobAttackSuspended(data, mobRulesSetting) {
 
         let tokenAttackList = []
         let attackToken
-        let availableTokens = data.selectedTokenIds.filter(t => !tokenAttackList.includes(t))
+        // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
+        let availableTokens = getWeaponAttackers(data.selectedTokenIds, t => isMonsterToken(t, weaponData.actor), weaponData.actor.id)
         for (let i = 0; i < numHitAttacks; i++) {
           attackToken = availableTokens[Math.floor(Math.random() * availableTokens.length)]
           if (attackToken) tokenAttackList.push(attackToken)

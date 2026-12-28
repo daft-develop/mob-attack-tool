@@ -12,6 +12,9 @@ vi.mock('../../scripts/integrations/midi-qol.js', () => ({
 }))
 vi.mock('../../scripts/integrations/automated-animations.js', () => ({ playAttackAnimations: vi.fn() }))
 vi.mock('../../scripts/integrations/multilevel-tokens.js', () => ({ getTargetToken: t => t, getDamageTargetId: id => id }))
+// a token is the weapon's monster's when it holds the weapon's own actor; isMonsterToken's
+// own check (isSameMonster) is covered in targets.test.js
+vi.mock('../../scripts/foundry/targets.js', () => ({ isMonsterToken: (t, actor) => canvas.tokens.get(t.tokenId)?.actor === actor }))
 vi.mock('../../scripts/utils.js', () => ({
   getDamageFormulaAndType: () => [['1d6'], ['slashing'], ['slashing']],
   calcD20Needed: () => 10,
@@ -106,6 +109,50 @@ describe('On Use macro data', () => {
     const hit = callOnUseMacroForHits.mock.calls[0][2]
     expect(hit.data).toBe(data)
     expect(hit.data.withAdvantage).toBe(true)
+  })
+})
+
+// three unlinked tokens of one actor; the third is a token group of its own, with a
+// weapon the others don't have. Math.random is pinned to 0, so picking from every token of
+// the actor would credit the first token, every time
+describe('a token group\'s own weapon', () => {
+  const groupActor = { id: 'a1', name: 'Goblin', getFlag: () => undefined }
+  function groupData(numAttacks) {
+    const data = mobAttackData(numAttacks)
+    data.numSelected = 3
+    data.selectedTokenIds = [{ tokenId: 'tok1' }, { tokenId: 'tok2' }, { tokenId: 'tok3' }]
+    data.weapons.w1.actor = groupActor
+    return data
+  }
+  const creditedTokens = () => callOnUseMacroForHits.mock.calls.flatMap(([, , hit]) => hit.tokenAttackList.map(t => t.tokenId))
+
+  beforeEach(() => {
+    const otherGroup = { id: 'a1', name: 'Goblin', getFlag: () => undefined }
+    const actors = { tok1: otherGroup, tok2: otherGroup, tok3: groupActor }
+    globalThis.canvas = { tokens: { get: id => ({ id, actor: actors[id] }) } }
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+  })
+
+  it('mob rules credits its hits to that group\'s token', async () => {
+    await rollMobAttack(groupData(4), 'mob2024')
+    expect(creditedTokens().length).toBeGreaterThan(0)
+    expect(new Set(creditedTokens())).toEqual(new Set(['tok3']))
+  })
+
+  it('individual rolls credit its hits to that group\'s token', async () => {
+    await rollMobAttackIndividually(groupData(2))
+    expect(creditedTokens().length).toBeGreaterThan(0)
+    expect(new Set(creditedTokens())).toEqual(new Set(['tok3']))
+  })
+
+  // a token's share of the attacks is rounded up: 3 attacks over 2 tokens is 2 each, so
+  // every hit has a token of its own (rounded down, the third hit had none)
+  it('individual rolls give every hit a token when the attacks don\'t share out evenly', async () => {
+    const data = groupData(3)
+    const otherGroup = canvas.tokens.get('tok1').actor
+    data.weapons.w1.actor = otherGroup
+    await rollMobAttackIndividually(data)
+    expect(creditedTokens()).toHaveLength(3)
   })
 })
 
