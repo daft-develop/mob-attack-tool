@@ -316,14 +316,14 @@ function parseMultiattack(weaponData, { main, alternatives, substitutes }) {
  * @param {Item5e} weaponData - the weapon, an item on its actor
  * @param {MultiattackOption} option - an option of the weapon's Multiattack
  * @param {MultiattackOption} main - the Multiattack's main option, for a total the option lacks
- * @returns {{count: number, choice: boolean, max?: number}|undefined} the number of attacks,
- *   whether the weapon is one of a choice and the most of them it may make, or undefined
- *   when the option doesn't have the weapon
+ * @returns {{count: number, choice: boolean, max?: number, part?: object}|undefined} the
+ *   number of attacks, whether the weapon is one of a choice, the most of them it may make and
+ *   the part that names it, or undefined when the option doesn't have the weapon
  */
 function attacksInOption(weaponData, option, main) {
   const isWeapon = weaponNameMatcher(weaponData.name)
   const part = option.parts.find(p => isWeapon(p.name))
-  if (part) return { count: part.count ?? option.total ?? main.total, choice: part.choice }
+  if (part) return { count: part.count ?? option.total ?? main.total, choice: part.choice, part }
   // "two scimitar attacks"
   if (isWeapon(option.kind)) return { count: option.total, choice: false }
   // SRD 5.2 Bugbear Stalker: "two javelin or morningstar attacks", a choice of the weapons
@@ -365,8 +365,25 @@ function checkBestOption(actorWeapons, { main, alternatives }, detected, average
   const optionAttacks = [main, ...alternatives].map(option => Object.fromEntries(Object.entries(actorWeapons)
     .map(([id, weapon]) => [id, attacksInOption(weapon, option, main)])
     .filter(([, attacks]) => attacks)))
-  // each option's choice, filled, and its damage with it
-  const filled = optionAttacks.map(attacks => fillChoice(Object.entries(attacks).filter(([, { choice }]) => choice), averageDamage))
+  // a weapon the text names may be more than one item, such as "Javelin (Melee)" and "Javelin
+  // (Ranged)" for "two ranged attacks with its javelins": they share the part's attacks, a
+  // choice of their own, rather than each making all of them
+  for (const attacks of optionAttacks) {
+    for (const entry of Object.values(attacks)) {
+      if (entry.part && !entry.choice && Object.values(attacks).filter(other => other.part === entry.part).length > 1) {
+        entry.choice = true
+        entry.group = entry.part
+      }
+    }
+  }
+  // each option's choices, each filled, and its damage with them
+  const filled = optionAttacks.map((attacks) => {
+    const groups = new Map()
+    for (const [id, entry] of Object.entries(attacks)) {
+      if (entry.choice) groups.set(entry.group, [...(groups.get(entry.group) ?? []), [id, entry]])
+    }
+    return Object.assign({}, ...[...groups.values()].map(choices => fillChoice(choices, averageDamage)))
+  })
   const scores = optionAttacks.map((attacks, i) => Object.entries(attacks)
     .reduce((sum, [id, { count, choice }]) => sum + (choice ? filled[i][id] ?? 0 : count) * averageDamage(id), 0))
   const best = scores.indexOf(Math.max(...scores))

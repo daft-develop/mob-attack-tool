@@ -369,6 +369,18 @@ describe('prepareMonsters multiattack detection, corner cases', () => {
     expect(await detect(knight)).toEqual({ 'Longsword': [1, false], 'Dagger': [1, true], 'Fire Bolt': [1, true] })
   })
 
+  // the javelins are two items, one name in the text: they share its two attacks, so the
+  // alternative deals 2 × 6.5, less than three longsword attacks (3 × 7.5)
+  it('shares a named weapon\'s attacks among the items it names', async () => {
+    const captain = monster('Captain', 'The captain makes three melee attacks. Alternatively, it makes two ranged attacks with its javelins.', [['Longsword', '1d8 + 3', { versatile: 10 }], ['Shield Bash', '1d4 + 3'], ['Javelin (Melee)', '1d6 + 3'], ['Javelin (Ranged)', '1d6 + 3']])
+    expect(await detect(captain)).toEqual({ 'Longsword': [3, true], 'Longsword (Versatile)': [3, false], 'Shield Bash': [3, false], 'Javelin (Melee)': [3, false], 'Javelin (Ranged)': [3, false] })
+  })
+
+  it('checks a named weapon\'s items with its attacks shared among them', async () => {
+    const captain = monster('Captain', 'The captain makes two melee attacks. Alternatively, it makes three ranged attacks with its javelins.', [['Longsword', '1d8 + 3'], ['Javelin (Melee)', '1d6 + 3'], ['Javelin (Ranged)', '1d6 + 3', { attackType: 'ranged' }]])
+    expect(await detect(captain)).toEqual({ 'Longsword': [2, false], 'Javelin (Melee)': [3, true], 'Javelin (Ranged)': [3, false] })
+  })
+
   // one attack with each only applies to weapons the text doesn't name
   it('keeps a named weapon\'s count when it makes all the attacks', async () => {
     const guard = monster('Guard', 'The guard makes two attacks: two with its spear.', [['Spear', '1d6'], ['Dagger', '1d4']])
