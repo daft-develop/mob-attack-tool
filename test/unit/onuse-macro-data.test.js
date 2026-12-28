@@ -38,7 +38,7 @@ function mobAttackData(numAttacks) {
     numSelected: 4,
     selectedTokenIds: [{ tokenId: 'tok1' }],
     targets: [{ targetId: 'target1', targetAC: 12 }],
-    weapons: { w1: { name: 'Scimitar', type: 'weapon', actor: { id: 'a1', name: 'Goblin', getFlag: () => undefined } } },
+    weapons: { w1: { name: 'Scimitar', type: 'weapon', actor: { id: 'a1', name: 'Goblin', getFlag: () => undefined }, system: { activities: { getByType: () => [{ criticalThreshold: 20 }] } } } },
     attacks: { w1: [{ targetId: 'target1', targetNumAttacks: numAttacks }] },
   }
 }
@@ -196,6 +196,26 @@ describe('midi-qol with individual damage rolls', () => {
     await rollMobAttackIndividually(mobAttackData(3))
     const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
     expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, true, false])
+  })
+
+  // crit damage goes on the hits that crit, not on the first ones
+  it('puts the crit damage on the hits that crit, in attack order', async () => {
+    naturals = [20, 16, 20]
+    await rollMobAttackIndividually(mobAttackData(3))
+    const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
+    expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, false, true])
+    const hits = callOnUseMacroForHits.mock.calls.slice(-3).map(([, , hit]) => [hit.attackTotal, hit.isCritical])
+    expect(hits).toEqual([[24, true], [20, false], [24, true]])
+  })
+
+  // the damage step uses the attack rolls' crit threshold, here the activity's 19
+  it('puts the crit damage on the hits that crit with a custom crit threshold', async () => {
+    naturals = [19, 16, 20]
+    const data = mobAttackData(3)
+    data.weapons.w1.system.activities.getByType = () => [{ criticalThreshold: 19 }]
+    await rollMobAttackIndividually(data)
+    const flavors = runDamageOnlyWorkflow.mock.calls.map(call => call[4])
+    expect(flavors.map(flavor => flavor.includes('MAT.critIncluded'))).toEqual([true, false, true])
   })
 
   // midi-qol doesn't run them for a damage-only workflow

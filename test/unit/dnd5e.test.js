@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { formatAttackTargets, getCasterLevel, getDamageMessageData, getDamageOptions, getSpellMethod, simplifyFormula } from '../../scripts/system/dnd5e.js'
+import { formatAttackTargets, getCasterLevel, getCritThreshold, getDamageMessageData, getDamageOptions, getSpellMethod, simplifyFormula } from '../../scripts/system/dnd5e.js'
 
 // These helpers are where dnd5e version differences live, so each version
 // branch gets its own test. dnd5e's own APIs are mocked as globals.
@@ -32,6 +32,16 @@ describe('getCasterLevel', () => {
 
   it('falls back to details.spellLevel without a character level', () => {
     expect(getCasterLevel({ type: 'character', system: { details: { level: 0, spellLevel: 7 } } })).toBe(7)
+  })
+})
+
+describe('getCritThreshold', () => {
+  it('reads the attack activity\'s critical threshold', () => {
+    expect(getCritThreshold({ criticalThreshold: 19 })).toBe(19)
+  })
+
+  it('falls back to 20 without an attack activity', () => {
+    expect(getCritThreshold(undefined)).toBe(20)
   })
 })
 

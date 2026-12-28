@@ -1,4 +1,5 @@
 import { moduleName, templatePath } from './constants.js'
+import { getActivityFromItem } from './core/attack.js'
 import { getAttackerForHit, getWeaponAttackers } from './core/attackers.js'
 import { findWeaponMonster } from './core/monsters.js'
 import { isMonsterToken } from './foundry/targets.js'
@@ -6,6 +7,7 @@ import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tok
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
 import { callOnUseMacroForHits, isMidiQolEnabled, runDamageOnlyWorkflow, waitForMidiRollComplete } from './integrations/midi-qol.js'
+import { getCritThreshold } from './system/dnd5e.js'
 import { getDamageFormulaAndType, sendChatMessage, getAttackBonus, getAttackData, getDamageOptions, getDamageMessageData, getTextFromAttackBonus } from './utils.js'
 
 export function rollMobAttackIndividually(data) {
@@ -53,14 +55,7 @@ async function rollMobAttackIndividuallySuspended(data) {
       let attackRoll, attackRollEvaluated = [], successfulAttackRolls = []
       let atkRollData = []
 
-      // Determine crit threshold
-      let critThreshold = 20
-      if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-      }
-      else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-      }
+      const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
 
       let tokenAttackList = []
       // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
@@ -204,14 +199,12 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
   // Check for midi-qol
   const midi_QOL_Active = isMidiQolEnabled()
 
-  // Determine crit threshold
-  let critThreshold = 20
-  if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-  }
-  else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-  }
+  // the same threshold the attack rolls counted numCrits with
+  const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
+
+  // whether the i-th hit is a crit, by its own attack roll's natural d20, so the crit
+  // damage goes on the hits that crit, in attack order
+  const isCritHit = i => successfulAttackRolls[i]?.total - finalAttackBonus >= critThreshold
 
   // Process attack and damage rolls
   // let showAttackRolls = game.user.getFlag(moduleName, 'showIndividualAttackRolls') ?? game.settings.get(moduleName, 'showIndividualAttackRolls')
@@ -236,9 +229,9 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           let damageType = damageTypes.join(', ')
           let damageRoll = new CONFIG.Dice.DamageRoll(diceFormula, { mod: attackData.ability == 'none' ? 0 : weaponData.actor.system.abilities[attackData.ability].mod }, { type: damageTypeLabels[0] })
 
-          if (numCrits > 0) {
+          if (isCritHit(i) && numCrits > 0) {
             hasCrit = true
-            // Add critical damage dice on each successful attack, up to the number of crits
+            // Add critical damage dice to this hit's damage
             let critDice = [], critDie
             let damageRollDiceTerms = damageRoll.terms.filter(t => t.number > 0 && t.faces > 0)
             for (let term of damageRollDiceTerms) {
@@ -318,7 +311,7 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
         for (let i = 0; i < numHitAttacks; i++) {
           await new Promise(resolve => setTimeout(resolve, 300))
           let damageOptions
-          if (successfulAttackRolls[i].total - finalAttackBonus >= critThreshold && numCrits > 0) {
+          if (isCritHit(i) && numCrits > 0) {
             // note: critical applied here via passing true to getDamageOptions
             damageOptions = getDamageOptions(true, getDamageTargetId(targetId), isVersatile)
             numCrits--
