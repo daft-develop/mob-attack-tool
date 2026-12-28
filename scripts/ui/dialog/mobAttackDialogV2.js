@@ -3,7 +3,7 @@ import { checkTarget, getSelectedTokenIds, getSelectedTokens, getTargetData, sel
 import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js'
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
-import { findMonsterActor, findMonsterActors, getTokensToRelease, isSameMonster } from '../../core/monsters.js'
+import { findMonsterActor, findMonsterActors, getTokensToRelease, getTokensToReselect, isSameMonster } from '../../core/monsters.js'
 import { escapeHTML, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
@@ -507,7 +507,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     else {
-      const reselected = this.#reselectReleasedTokens(monsterActors[0], count - monsterTokens.length)
+      const reselected = this.#reselectReleasedTokens(monsterActors[0], getTokensToReselect(monsterTokens.length, monsterActors.length, count))
       for (let i = monsterActors.length; i < count; i++) {
         this.mat.actorList.push(reselected.shift()?.actor ?? monsterActors[0])
       }
