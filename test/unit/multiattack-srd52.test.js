@@ -14,9 +14,10 @@ import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
 // returns it: its [[lookup @name lowercase]] gives the full name ("The adult black dragon"
 // where the SRD says "The dragon") and its [[/item ...]] links give the item names. Where
 // its Multiattack wording differs otherwise, typos included, dnd5eDesc records it; a spell
-// link's label isn't recorded, as it may be a name the SRD leaves out. It isn't asserted:
-// the parser doesn't work around the compendium's one-off typos, which dnd5e is likely to
-// fix. The row's comment says what the parser makes of it.
+// link's label isn't recorded, as it may be a name the SRD leaves out. The row's comment
+// says what the parser makes of it, and a test below checks the rows it reads the same; the
+// parser doesn't work around the compendium's other one-off typos, which dnd5e is likely to
+// fix.
 //
 // expected is the current output. Where it differs from the plain reading of the text
 // (the combination with the highest average damage, as in multiattack-srd.test.js),
@@ -228,7 +229,7 @@ const srd52Multiattacks = [
     expected: { 'Bite': [1, true], 'Devilish Claw': [2, true], 'Fiery Mace': [1, true] },
   },
   {
-    // dnd5eDesc typo: "2" instead of "two"; the count isn't read, so Pincer gets 1 attack
+    // dnd5eDesc typo: "2" instead of "two"; digits are read too, so read the same
     monster: 'Chuul',
     desc: 'The chuul makes two Pincer attacks and uses Paralyzing Tentacles.',
     dnd5eDesc: 'The chuul makes 2 Pincer attacks and uses Paralyzing Tentacles.',
@@ -348,10 +349,11 @@ describe('prepareMonsters multiattack detection, SRD 5.2 monsters', () => {
     it.todo(`${name}: ${JSON.stringify(srdReading)}`)
   }
 
-  // a substitute is a sentence of its own: one run into the sentence before it (dnd5e's
-  // "attacks.It can replace ...") doesn't take that sentence's attacks with it
-  it('keeps the attacks of a sentence that runs into a substitute', async () => {
-    const dragon = srd52Multiattacks.find(row => row.monster === 'Young Bronze Dragon')
-    expect(await detect(monster(dragon.monster, dragon.dnd5eDesc, dragon.weapons))).toEqual(dragon.expected)
+  // what the rows' comments say of dnd5eDesc: the parser reads it as it reads the SRD text,
+  // but for the typos it doesn't work around. E.g. a substitute run into the sentence before
+  // it (Young Bronze Dragon's "attacks.It can replace ...") keeps that sentence's attacks
+  const notReadTheSame = ['Ancient Bronze Dragon', 'Ancient Gold Dragon']
+  it.each(srd52Multiattacks.filter(row => row.dnd5eDesc && !notReadTheSame.includes(row.monster)))('$monster: reads dnd5e\'s text the same: $dnd5eDesc', async ({ monster: name, dnd5eDesc, weapons, expected }) => {
+    expect(await detect(monster(name, dnd5eDesc, weapons))).toEqual(expected)
   })
 })

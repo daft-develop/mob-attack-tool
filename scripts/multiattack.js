@@ -16,14 +16,26 @@ export async function flattenMultiExtraDesc(actor) {
   return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
 }
 
-// number words the parser reads
+// number words the parser reads, and digits ("makes 2 pincer attacks", as dnd5e's SRD 5.2
+// Chuul has it)
 const dictStrNum = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
-const numberWords = Object.keys(dictStrNum).join('|')
-// The opening clause: the first number word that leads up to "attack(s)" without a
-// sentence or clause break, and the words between them, e.g. "three melee attacks"
+const spelledNumbers = Object.keys(dictStrNum).join('|')
+const numberWords = `${spelledNumbers}|\\d+`
+/**
+ * The number a number word or digits stand for
+ * @param {string} [word] - a match of numberWords
+ * @returns {number|undefined} the number, or undefined for no word
+ */
+function toNumber(word) {
+  return dictStrNum[word] ?? (/^\d+$/.test(word ?? ``) ? Number(word) : undefined)
+}
+// The opening clause: the first number that leads up to "attack(s)" without a sentence or
+// clause break or another number, and the words between them, e.g. "three melee attacks"
 // (kind "melee"), "two scimitar attacks" (kind "scimitar") or "one attack" (no kind). The
-// kind is optional and lazy, so it ends at the first "attack(s)"
-const headPattern = new RegExp(`\\b(${numberWords}) (?:([^.:;,]*?) )??attacks?\\b`)
+// kind is optional and lazy, so it ends at the first "attack(s)". With no number in it, a
+// distance or spell level earlier in the clause ("moves up to 10 feet and makes two ...")
+// isn't the count
+const headPattern = new RegExp(`\\b(${numberWords}) (?:((?:(?!\\b(?:${numberWords})\\b)[^.:;,])*?) )??attacks?\\b`)
 // Where a weapon's words end: at a clause break (a dash too: "- one with its snake hair and
 // two with its shortsword -"), "and" or "or"
 const partEnd = `(?=[,.:;]| [-–—](?: |$)| and | or |$)`
@@ -78,8 +90,9 @@ const replacePattern = /^it can replace (one|any|the) (?:([a-z][a-z' -]*?) )?att
 // Where an alternative to the main option starts, inside a sentence: an "or" before a verb
 // ("... or uses its Hurl Flame twice", SRD 5.2 "..., or it makes two Hurl Flame attacks") or
 // a number ("... melee attacks or two ranged attacks", "... one with its hooves or two with
-// its longbow")
-const alternativeSplit = new RegExp(` or (?=(?:it )?(?:uses?|makes?|${numberWords}) )`)
+// its longbow"). Only a spelled-out number: digits are more often a range ("within 5 or 10
+// feet")
+const alternativeSplit = new RegExp(` or (?=(?:it )?(?:uses?|makes?|${spelledNumbers}) )`)
 // An alternative that depends on something the dialog can't know, such as SRD 5.2 Clay
 // Golem's "or it makes three Slam attacks if it used Hasten this turn"; it isn't offered
 const conditionalPattern = /\bif\b/
@@ -217,7 +230,7 @@ function parseOption(text) {
     found.push({
       name: part[2],
       // "a"/"an" in "can also make a shortsword attack" is one attack
-      count: part[3] ? 2 : dictStrNum[part[1]] ?? (/^an?$/.test(part[1] ?? ``) ? 1 : undefined),
+      count: part[3] ? 2 : toNumber(part[1]) ?? (/^an?$/.test(part[1] ?? ``) ? 1 : undefined),
       orBefore: previous !== undefined && /\bor\b/.test(rest.slice(previous.end, part.index)),
       end,
     })
@@ -231,10 +244,10 @@ function parseOption(text) {
     choice: orBefore || found[i + 1]?.orBefore === true,
   }))
   if (using) {
-    for (const name of splitWeaponList(using[2])) parts.push({ name, count: dictStrNum[using[1]], choice: true })
+    for (const name of splitWeaponList(using[2])) parts.push({ name, count: toNumber(using[1]), choice: true })
   }
   return {
-    total: dictStrNum[head?.[1]],
+    total: toNumber(head?.[1]),
     kind: head?.[2] ?? ``,
     parts,
     limits: limit ? [{ name: limit[1], max: 1 }] : [],
