@@ -202,6 +202,10 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
   // the same threshold the attack rolls counted numCrits with
   const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
 
+  // whether the i-th hit is a crit, by its own attack roll's natural d20, so the crit
+  // damage goes on the hits that crit, in attack order
+  const isCritHit = i => successfulAttackRolls[i]?.total - finalAttackBonus >= critThreshold
+
   // Process attack and damage rolls
   // let showAttackRolls = game.user.getFlag(moduleName, 'showIndividualAttackRolls') ?? game.settings.get(moduleName, 'showIndividualAttackRolls')
   let showDamageRolls = game.user.getFlag(moduleName, 'showIndividualDamageRolls') ?? game.settings.get(moduleName, 'showIndividualDamageRolls')
@@ -225,9 +229,9 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           let damageType = damageTypes.join(', ')
           let damageRoll = new CONFIG.Dice.DamageRoll(diceFormula, { mod: attackData.ability == 'none' ? 0 : weaponData.actor.system.abilities[attackData.ability].mod }, { type: damageTypeLabels[0] })
 
-          if (numCrits > 0) {
+          if (isCritHit(i) && numCrits > 0) {
             hasCrit = true
-            // Add critical damage dice on each successful attack, up to the number of crits
+            // Add critical damage dice to this hit's damage
             let critDice = [], critDie
             let damageRollDiceTerms = damageRoll.terms.filter(t => t.number > 0 && t.faces > 0)
             for (let term of damageRollDiceTerms) {
@@ -307,7 +311,7 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
         for (let i = 0; i < numHitAttacks; i++) {
           await new Promise(resolve => setTimeout(resolve, 300))
           let damageOptions
-          if (successfulAttackRolls[i].total - finalAttackBonus >= critThreshold && numCrits > 0) {
+          if (isCritHit(i) && numCrits > 0) {
             // note: critical applied here via passing true to getDamageOptions
             damageOptions = getDamageOptions(true, getDamageTargetId(targetId), isVersatile)
             numCrits--

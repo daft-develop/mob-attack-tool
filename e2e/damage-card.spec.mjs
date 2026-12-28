@@ -105,10 +105,10 @@ test.describe.serial('individual damage cards with midi-qol', () => {
     await ensureModules(gm, { 'midi-qol': false })
   })
 
-  test('each critical hit from one attacker has a critical damage card, and only those', async ({ gm }) => {
+  test('each critical hit from one attacker has a critical damage card, in attack order', async ({ gm }) => {
     const critLabel = await gm.evaluate(() => game.i18n.localize('MAT.critIncluded'))
-    // two natural 20s, then a 19 that hits but isn't a crit
-    const since = await attackThreeTimes(gm, setup, [20, 20, 19])
+    // a crit, a 19 that hits but isn't a crit, then a crit: each hit's damage follows its own attack roll
+    const since = await attackThreeTimes(gm, setup, [20, 19, 20])
 
     // midi-qol posts each hit's damage as its own chat card once that workflow resolves,
     // titled with the flavor we pass. dnd5e 6 renders the card from system data, so its
@@ -122,12 +122,10 @@ test.describe.serial('individual damage cards with midi-qol', () => {
     }, since)).filter(title => title.startsWith(`${WEAPON} - `))
     await expect.poll(async () => (await damageTitles()).length, { timeout: 30_000 }).toBe(3)
 
-    // crit dice go on the first damage rolls, one per crit, whichever attacks crit,
-    // so the crits are rolled first
     const [first, second, third] = await damageTitles()
     expect(first).toContain(critLabel)
-    expect(second).toContain(critLabel)
-    expect(third).not.toContain(critLabel)
+    expect(second).not.toContain(critLabel)
+    expect(third).toContain(critLabel)
   })
 })
 
