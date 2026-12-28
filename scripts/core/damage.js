@@ -54,9 +54,11 @@ export function getDamageFormulaAndType(weaponData, isVersatile = false) {
       }
     }
     else {
-      // for non-spell damage formulas, the first available formula should add the magicalBonus, if it exists
+      // for non-spell damage formulas, the first available formula should add the magicalBonus, if it exists.
+      // A magic weapon may have none (SRD 5.1 Androsphinx's Claw: magicalBonus ''), and "+ " alone
+      // would leave a formula dnd5e can't simplify
       let formula = (((isVersatile && lengthIndex === 0) ? attackData.damage.versatile : diceFormulaParts[0]).replace('@mod', attackData.ability == 'none' ? 0 : weaponData.actor.system.abilities[attackData.ability].mod))
-      if (lengthIndex === 0 && weaponData.system.magicAvailable) {
+      if (lengthIndex === 0 && weaponData.system.magicAvailable && Number(weaponData.system.magicalBonus)) {
         formula += '+ ' + weaponData.system.magicalBonus
       }
       diceFormulas.push(simplifyFormula(formula))
