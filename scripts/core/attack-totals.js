@@ -11,8 +11,10 @@ export function sumCheckedAttacks(monsters) {
   for (const monster of Object.values(monsters)) {
     for (const weapon of Object.values(monster.weapons)) {
       if (weapon.useButtonValue === 'checked') {
-        numAttacks += weapon.numAttack * monster.amount
-        averageDamage += weapon.numAttack * weapon.averageDamage * monster.amount
+        // the actors that have the weapon (see prepareMonsters); every actor for older data
+        const numActors = weapon.numActors ?? monster.amount
+        numAttacks += weapon.numAttack * numActors
+        averageDamage += weapon.numAttack * weapon.averageDamage * numActors
       }
     }
   }

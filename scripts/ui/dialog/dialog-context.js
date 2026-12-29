@@ -133,6 +133,9 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           key,
           // the count the user gave it, else the detected one
           numAttack: oldEntry?.numAttack ?? numAttack,
+          // how many of the monster's actors have the weapon: fewer than its amount when
+          // grouped by actor id alone (splitMobsByWeapons off) and a token lacks it
+          numActors: availableAttacks[weaponKey],
           weaponActorName: weaponData.actor.name,
           weaponId: weaponKey,
           itemId: weaponData.id,

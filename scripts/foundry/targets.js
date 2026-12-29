@@ -20,9 +20,11 @@ export async function getTargetData(monsters) {
   for (let [, monsterData] of Object.entries(duplicate(monsters))) {
     Object.assign(weaponsOnTarget, monsterData.weapons)
     for (let i = 0; i < monsterData.amount - 1; i++) {
-      for (let weaponID of Object.keys(monsterData.weapons)) {
-        if (weaponsOnTarget[weaponID]) {
-          weaponsOnTarget[weaponID + String(i)] = monsterData.weapons[weaponID]
+      for (let [weaponID, weaponData] of Object.entries(monsterData.weapons)) {
+        // one copy per actor that has the weapon; entries saved before numActors, e.g.
+        // in older exported macros, count every actor of the monster
+        if (i + 1 < (weaponData.numActors ?? monsterData.amount)) {
+          weaponsOnTarget[weaponID + String(i)] = weaponData
         }
       }
     }
