@@ -1,5 +1,7 @@
 // Builds the mob attack dialog's template data and reads its form back.
 // "Context" as in ApplicationV2's _prepareContext.
+// A "weapon" here is any item the dialog can attack with (isMobAttackItem), cantrips
+// and attack features included, not only dnd5e's weapon item type.
 import { moduleName } from '../../constants.js'
 import { getAttackData, getAttackBonus, getRangeText, isMobAttackItem } from '../../core/attack.js'
 import { getAverageDamage, getDamageFormulaAndType } from '../../core/damage.js'
@@ -19,31 +21,32 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
   const autoDetect = game.settings.get(moduleName, 'autoDetectMultiattacks')
   const showMultiattackDescription = game.settings.get(moduleName, 'showMultiattackDescription')
   const monsters = {}
-  // every attack item in the dialog by weapon key, and how many of the actors have it
+  // every weapon in the dialog by weapon key, and how many of the actors have it
   const weapons = {}
   const availableAttacks = {}
 
   actorList ??= []
 
-  // The Multiattack / Extra Attack description, flattened at most once per actor
-  // and shared by the dialog and the multiattack parser (enriching is async and
-  // may resolve @UUID links)
+  // The Multiattack / Extra Attack description, cached so it is flattened at most
+  // once per actor and shared by the dialog and the multiattack parser (enriching
+  // is async and may resolve @UUID links)
   const descriptions = new Map()
   const getMultiattackDesc = (actor) => {
     if (!descriptions.has(actor)) descriptions.set(actor, flattenMultiExtraDesc(actor))
     return descriptions.get(actor)
   }
 
-  // one monster per actor id, and per set of attack items unless the setting is off
-  // (see getMonsterKeys); its first actor gives its name, image and description
+  // group actors into monsters by actor id and, with splitMobsByWeapons, by what the
+  // dialog shows of their weapons (see getMonsterKeys); a group's first actor gives
+  // its name, image and description
   const monsterKeys = getMonsterKeys(actorList)
   const groups = new Map()
   actorList.forEach((actor, i) => {
     const group = groups.get(monsterKeys[i]) ?? { actor, amount: 0, tokenIds: new Set(), items: new Map() }
     group.amount += 1
     if (actor.isToken) group.tokenIds.add(actor.token.id)
-    // the group's attack items: each item id's first item, and how many of its
-    // actors have it. Every actor has them all when groups split by attack items
+    // one entry per weapon in the group, shown as the first actor's copy, with how
+    // many of its actors have it (fewer than all when groups aren't split by weapons)
     for (const item of actor.items.contents.filter(isMobAttackItem)) {
       const entry = group.items.get(item.id) ?? { item, count: 0 }
       entry.count += 1
@@ -52,9 +55,13 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     groups.set(monsterKeys[i], group)
   })
 
-  // An item id on more than one monster, e.g. tokens of one actor with different
-  // items, or actors made from the same compendium entry, is keyed by monster and
-  // item id; any other weapon by its item id, as before
+  // weapon keys must be unique across all groups: weapons, availableAttacks and the
+  // form fields (weapons.<key>.use) are shared by the whole dialog, so two groups with
+  // the same item id would select the wrong weapon for various downstream workflows.
+  // Generic weapons dropped from the same compendium share their item id (a goblin's
+  // and an ogre's dagger), as do token groups of one actor. Further down, an item id
+  // on more than one group is keyed `${monsterKey}-${itemId}`; an item id on only one
+  // group keeps its bare id for backwards compatibility with legacy macros
   const monstersPerItem = {}
   for (const { items } of groups.values()) {
     for (const itemId of items.keys()) {
@@ -62,6 +69,8 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
     }
   }
 
+  // each group becomes a monster with its weapons' detected counts and checks;
+  // with keepCheckboxes, the previous entry's count and checkbox win
   for (const [monsterKey, { actor, amount, tokenIds, items }] of groups) {
     const monster = monsters[monsterKey] = {
       id: monsterKey,
@@ -98,6 +107,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
       availableAttacks[weaponKey] = count
       actorWeapons[weaponKey] = item
     }
+
     // each weapon's normal damage, from getDamageFormulaAndType
     const damage = {}
     const averageDamage = {}
@@ -105,9 +115,11 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
       damage[weaponKey] = getDamageFormulaAndType(weaponData, false)
       averageDamage[weaponKey] = getAverageDamage(damage[weaponKey][0])
     }
+
     // only flatten the description when the parser reads it
     const desc = autoDetect > 0 && Object.keys(actorWeapons).length ? await getMultiattackDesc(actor) : ''
-    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponKey, damageData]) => [weaponKey, damageData[0]]))
+    const formulas = Object.fromEntries(Object.entries(damage).map(([weaponKey, [diceFormulas]]) => [weaponKey, diceFormulas]))
+    // parse out weapon counts and pre-select rows
     const detected = detectMultiattacks(actorWeapons, desc, autoDetect, formulas)
 
     for (const [weaponKey, weaponData] of Object.entries(actorWeapons)) {
@@ -118,7 +130,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
         const suffix = isVersatile ? ` (${game.i18n.localize('Versatile')})` : ''
         const key = weaponKey + suffix
         const damageData = isVersatile ? getDamageFormulaAndType(weaponData, true) : damage[weaponKey]
-        // the versatile entry shares the weapon's count and is never pre-checked
+        // one detection per weapon, so the versatile entry shares its count
         const [numAttack, preChecked] = detected[weaponKey]
         // the weapon's key can change too ('abc-long' becomes 'long' when the other
         // group with that item goes), so look for its item; a new monster or weapon
@@ -146,6 +158,7 @@ export async function prepareMonsters(actorList, keepCheckboxes = false, oldMons
           weaponAttackBonusText,
           weaponRange,
           weaponDamageText: getDamageText(damageData),
+          // only the normal (non-versatile) entry is pre-checked, so a weapon isn't rolled twice
           useButtonValue: oldCheckbox !== undefined ? oldCheckbox : (preChecked && !isVersatile) ? `checked` : ``,
           averageDamage: isVersatile ? getAverageDamage(damageData[0]) : averageDamage[weaponKey],
         }

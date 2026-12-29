@@ -1,5 +1,5 @@
-// Unlinked tokens of one actor whose attack items differ (token-local changes)
-// are separate monsters in the dialog: one per set of attack items
+// Unlinked tokens of one actor whose weapons differ (token-local changes)
+// are separate monsters in the dialog: one per set of weapons
 import { ensureModules, test, expect } from './fixtures.mjs'
 import { clearDice, queueDice } from './dice.mjs'
 import { clickExport, closeMobDialog, executeMobAttack, openMobDialog, useOnlyWeapons } from './dialog.mjs'

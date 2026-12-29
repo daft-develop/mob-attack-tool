@@ -4,10 +4,9 @@ import { getDamageFormulaAndType } from './damage.js'
 
 /**
  * The monster in the dialog's monster data that lists a weapon
- * Weapon keys are unique across monsters (see prepareMonsters). Macros exported
- * before monsters were split by attack items key monsters by actor id and weapons
- * by item id, which this finds the same way
- * @param {object} monsters - monster data from prepareMonsters, keyed by monster key
+ * Weapon keys are unique across monsters, and the key must come from the same
+ * source as the monsters (one prepareMonsters run, or one exported macro)
+ * @param {object} monsters - monster data from prepareMonsters or an exported macro, keyed by monster key
  * @param {string} weaponKey - the weapon's key, or a versatile entry's key with the ' (Versatile)' suffix
  * @returns {object|undefined} the monster, or undefined when none lists the weapon
  */
@@ -19,7 +18,7 @@ export function findWeaponMonster(monsters, weaponKey) {
  * The dialog's monster key for each actor
  * Unlinked tokens of one world actor all have its id, even when token-local
  * changes give them different items, so actors are grouped by id and by what
- * the dialog shows of their attack items. The first group of an actor id is
+ * the dialog shows of their weapons. The first group of an actor id is
  * keyed by the id; later ones by the id and their number, e.g. 'abc~2'. With
  * the splitMobsByWeapons setting off, actors are grouped by id alone
  * @param {Actor5e[]} actorList - the dialog's actors
@@ -40,7 +39,7 @@ export function getMonsterKeys(actorList) {
 }
 
 /**
- * Whether the dialog splits tokens of one actor by their attack items
+ * Whether the dialog splits tokens of one actor by their weapons
  * @returns {boolean} the splitMobsByWeapons setting
  */
 function splitsMobsByWeapons() {
@@ -48,10 +47,10 @@ function splitsMobsByWeapons() {
 }
 
 /**
- * What the dialog shows of an actor's attack items, to tell apart tokens of one
+ * What the dialog shows of an actor's weapons, to tell apart tokens of one
  * actor whose items were changed on the token
  * @param {Actor5e} actor - an actor in the dialog
- * @returns {string} the attack items' id, name, attack bonus, range and damage
+ * @returns {string} the weapons' id, name, attack bonus, range and damage
  */
 function getAttackSignature(actor) {
   const rows = actor.items.contents.filter(isMobAttackItem).map((item) => {
@@ -132,7 +131,7 @@ export function getTokensToReselect(tokenCount, actorCount, count) {
 
 /**
  * Whether two actors belong to the same monster: the same actor id and, unless
- * the splitMobsByWeapons setting is off, the same attack items, e.g. a saved
+ * the splitMobsByWeapons setting is off, the same weapons, e.g. a saved
  * mob's world actor and an unchanged unlinked token
  * @param {Actor5e} actor - an actor
  * @param {Actor5e} other - another actor

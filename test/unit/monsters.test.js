@@ -29,7 +29,7 @@ describe('findMonsterActor', () => {
   beforeEach(() => {
     globalThis.game.settings = { get: (scope, key) => ({ splitMobsByWeapons: true })[key] }
   })
-  // actors without attack items: grouped by id alone
+  // actors without weapons: grouped by id alone
   const noItems = { contents: [] }
   const worldActors = new Map([['goblin', { id: 'goblin', world: true }]])
   const mobOgre = { id: 'ogre', items: noItems }
@@ -56,7 +56,7 @@ describe('monster groups', () => {
   const goblinA = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2')])
   const goblinB = () => actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Handaxe', '1d6')])
 
-  it('keys actors by id, then by attack items in order of first appearance', () => {
+  it('keys actors by id, then by weapons in order of first appearance', () => {
     const [a, b, c, ogre] = [goblinA(), goblinB(), goblinA(), actor('Ogre', [weapon('Club', '2d8')])]
     expect(getMonsterKeys([b, ogre, a, c, b])).toEqual(['goblin', 'ogre', 'goblin~2', 'goblin~2', 'goblin'])
   })
@@ -90,7 +90,7 @@ describe('prepareMonsters token groups', () => {
 
   // Unlinked tokens of one world actor each have a synthetic actor with the base
   // actor's id (checked on Foundry 13 and 14), even when their items differ. Tokens
-  // with different attack items are separate monsters, each with its own pre-check;
+  // with different weapons are separate monsters, each with its own pre-check;
   // the Scimitar both have is keyed by monster
   it('splits same-id actors with different weapons into one monster per set of weapons', async () => {
     const goblinA = actor('Goblin', [weapon('Scimitar', '1d6 + 2')])

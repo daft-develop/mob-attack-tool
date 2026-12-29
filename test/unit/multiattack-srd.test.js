@@ -7,7 +7,7 @@ import { actor, detect, feature, installMocks, monster, weapon } from './support
 //
 // SRD descriptions are SRD 5.1 Multiattack text as dnd5e's monsters compendium has
 // it, after flattenEnrichedHTML (enricher links become their label). Weapons are
-// dummies named after the monster's attack items, with their SRD damage: dice plus
+// dummies named after the monster's weapons, with their SRD damage: dice plus
 // the ability modifier as a flat bonus, and any extra damage as a second part.
 //
 // Like dnd5e 4.3+ items, each dummy has a weapon type in system.type.value and an
@@ -228,7 +228,7 @@ const srdMultiattacks = [
     expected: { Longsword: [3, true], Longbow: [3, false] },
   },
   {
-    // 'one attack with its bite': the tendrils aren't an attack item
+    // 'one attack with its bite': the tendrils aren't a weapon
     monster: 'Roper',
     desc: 'The roper makes four attacks with its tendrils, uses Reel, and makes one attack with its bite.',
     weapons: [['Bite', '4d8 + 4']],
@@ -455,7 +455,7 @@ describe('prepareMonsters around multiattack detection', () => {
     expect(await detect(assassin)).toEqual({ Greatsword: [1, false], Dagger: [1, true] })
   })
 
-  // the "only weapon" check counts the actor's own attack items, whatever other actors
+  // the "only weapon" check counts the actor's own weapons, whatever other actors
   // the dialog has; a weapon with no damage dice can't be picked by the damage fallback
   it('checks an actor\'s only weapon after other actors\' weapons', async () => {
     const commoner = actor('Commoner', [weapon('Club', '0')])

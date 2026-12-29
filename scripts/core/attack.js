@@ -13,7 +13,8 @@ export function getActivityFromItem(actorItem) {
 
 /**
  * Whether an item can be used as a mob attack: it needs an attack activity
- * that deals damage, and spells must be cantrips or usable at will
+ * that deals damage, and spells must be cantrips or usable at will. Comments
+ * across the module call such an item a "weapon", whatever its item type
  * @param {Item5e} item - an item in an actor's inventory
  * @returns {boolean} true if the item can be used as a mob attack
  */

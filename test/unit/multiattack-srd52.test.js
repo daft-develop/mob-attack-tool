@@ -6,7 +6,7 @@ import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
 // multiattack-srd.test.js, whose conventions this file follows).
 //
 // Descriptions are SRD 5.2.1 Multiattack text (identical to SRD 5.2 for these monsters).
-// Weapons are each monster's attack items in dnd5e 6.1.2's actors24 compendium, with the
+// Weapons are those of each monster in dnd5e 6.1.2's actors24 compendium, with the
 // damage formulas getDamageFormulaAndType gives for them in Foundry 14, their weapon type
 // and their attack type.
 //
@@ -106,7 +106,7 @@ const srd52Multiattacks = [
     expected: { 'Vine Lash': [1, true], 'Thorn Burst': [1, false] },
   },
   {
-    // replaced by Spellcasting, which isn't an attack item here
+    // replaced by Spellcasting, which isn't a weapon here
     monster: 'Adult Black Dragon',
     desc: 'The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Acid Arrow (level 3 version).',
     weapons: [['Rend', ['2d6 + 6', '1d8']]],
@@ -157,14 +157,14 @@ const srd52Multiattacks = [
     expected: { 'Grave Strike (Vampire Form Only)': [2, true] },
   },
   {
-    // "uses Antennae twice": not an attack item
+    // "uses Antennae twice": not a weapon
     monster: 'Rust Monster',
     desc: 'The rust monster makes one Bite attack and uses Antennae twice.',
     weapons: [['Bite', '1d8 + 1']],
     expected: { Bite: [1, true] },
   },
   {
-    // "or uses Holy Burst twice": not an attack item
+    // "or uses Holy Burst twice": not a weapon
     monster: 'Planetar',
     desc: 'The planetar makes three Radiant Sword attacks or uses Holy Burst twice.',
     weapons: [['Radiant Sword', ['2d6 + 7', '4d8'], { weaponType: 'martialM' }]],
@@ -216,7 +216,7 @@ const srd52Multiattacks = [
     expected: { 'Poison Jab': [1, true], 'Web Bolt (Spider Only)': [1, false] },
   },
   {
-    // a list of three, "one X, one Y, and one Z". Fire Breath isn't an attack item
+    // a list of three, "one X, one Y, and one Z". Fire Breath isn't a weapon
     monster: 'Chimera',
     desc: 'The chimera makes one Ram attack, one Bite attack, and one Claw attack. It can replace the Claw attack with a use of Fire Breath if available.',
     weapons: [['Bite', '2d6 + 4'], ['Claw', '1d6 + 4'], ['Ram', '1d12 + 4']],
@@ -287,7 +287,7 @@ const srd52Multiattacks = [
   },
   {
     // "using X or Y in any combination", then "replace one attack with a use of
-    // Spellcasting", which isn't an attack item
+    // Spellcasting", which isn't a weapon
     monster: 'Cloud Giant',
     desc: 'The giant makes two attacks, using Thunderous Mace or Thundercloud in any combination. It can replace one attack with a use of Spellcasting to cast Fog Cloud.',
     weapons: [['Thunderous Mace', ['3d8 + 8', '2d6'], { weaponType: 'simpleM' }], ['Thundercloud', '3d6 + 8', { attackType: 'ranged' }]],
@@ -333,7 +333,7 @@ const srd52Multiattacks = [
   },
   {
     // "uses Reel, and makes two Bite attacks", a second clause with its own verb. Tentacle
-    // isn't an attack item
+    // isn't a weapon
     monster: 'Roper',
     desc: 'The roper makes two Tentacle attacks, uses Reel, and makes two Bite attacks.',
     weapons: [['Bite', '3d8 + 4']],
