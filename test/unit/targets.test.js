@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { findLocatedWeapon, getSelectedTokenIds, getSelectedTokens, isMonsterToken, selectTokens } from '../../scripts/foundry/targets.js'
+import { findLocatedWeapon, getSelectedTokenIds, getSelectedTokens, getTargetData, isMonsterToken, selectTokens } from '../../scripts/foundry/targets.js'
+import { prepareMobAttack, prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { sumCheckedAttacks } from '../../scripts/core/attack-totals.js'
 import { actor, installMocks, weapon } from './support/dnd5e-mocks.js'
 
 const makeToken = (id, actorId) => ({
@@ -175,5 +177,65 @@ describe('isMonsterToken', () => {
   it('is false for a token that is gone or has no actor', () => {
     expect(isMonsterToken({ tokenId: 'gone' }, plain)).toBe(false)
     expect(isMonsterToken({ tokenId: 't3' }, plain)).toBe(false)
+  })
+})
+
+describe('getTargetData with splitMobsByWeapons off', () => {
+  // 5 goblins with a scimitar and a shortbow, and 5 unlinked tokens of the same actor
+  // whose shortbow was removed on the token: one monster of 10 goblins
+  const goblins = () => [
+    ...Array.from({ length: 5 }, () => actor('Goblin', [weapon('Scimitar', '1d6 + 2'), weapon('Shortbow', '1d6 + 2')])),
+    ...Array.from({ length: 5 }, () => actor('Goblin', [weapon('Scimitar', '1d6 + 2')])),
+  ]
+  const checkBoth = (monsters) => {
+    monsters.goblin.weapons.scimitar.useButtonValue = 'checked'
+    monsters.goblin.weapons.shortbow.useButtonValue = 'checked'
+  }
+
+  beforeEach(() => {
+    const settings = installMocks()
+    settings.splitMobsByWeapons = false
+    settings.savedArmorClassMod = 0
+    game.user = { isGM: true }
+    game.modules = { get: () => undefined }
+    globalThis.foundry.helpers = { media: { VideoHelper: { hasVideoExtension: () => false } } }
+    const target = { id: 'target', isTargeted: true, name: 'Target', document: { texture: { src: 'target.png' } }, actor: { system: { attributes: { ac: { value: 12 } } } } }
+    globalThis.canvas = { tokens: { placeables: [target] } }
+  })
+
+  it('gives a target one attack per goblin that has the weapon', async () => {
+    const [monsters, weapons, availableAttacks] = await prepareMonsters(goblins())
+    expect(monsters.goblin.amount).toBe(10)
+    expect(availableAttacks).toEqual({ scimitar: 10, shortbow: 5 })
+    checkBoth(monsters)
+
+    const targets = await getTargetData(monsters)
+    const count = key => targets[0].weapons.filter(w => w.key === key).length
+    expect(count('shortbow')).toBe(5)
+    expect(count('scimitar')).toBe(10)
+
+    // and the attacks rolled from it
+    const data = await prepareMobAttack([], weapons, availableAttacks, targets, 12, 10, monsters)
+    expect(data.attacks).toEqual({
+      scimitar: [{ targetId: 'target', targetNumAttacks: 10 }],
+      shortbow: [{ targetId: 'target', targetNumAttacks: 5 }],
+    })
+  })
+
+  it('rolls the same counts without a target', async () => {
+    const [monsters, weapons, availableAttacks] = await prepareMonsters(goblins())
+    checkBoth(monsters)
+    const data = await prepareMobAttack([], weapons, availableAttacks, [], 12, 10, monsters)
+    expect(data.attacks).toEqual({
+      scimitar: [{ targetId: null, targetNumAttacks: 10 }],
+      shortbow: [{ targetId: null, targetNumAttacks: 5 }],
+    })
+  })
+
+  // the dialog's total attacks line
+  it('totals the dialog\'s attacks by the goblins that have each weapon', async () => {
+    const [monsters] = await prepareMonsters(goblins())
+    checkBoth(monsters)
+    expect(sumCheckedAttacks(monsters).numAttacks).toBe(15)
   })
 })
