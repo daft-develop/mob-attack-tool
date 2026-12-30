@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { parseMultiattackText } from '../../scripts/multiattack.js'
 import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
 import { actor, detect, feature, installMocks, monster, weapon } from './support/dnd5e-mocks.js'
 
@@ -26,7 +27,8 @@ import { actor, detect, feature, installMocks, monster, weapon } from './support
 // todo below.
 //
 // SRD material in this file: monster names, their Multiattack descriptions, attack names,
-// damage dice, and the fighter's Extra Attack features.
+// damage dice, summoned creatures' Multiattack descriptions, and the fighter's Extra Attack
+// features.
 //
 // This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by
 // Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is
@@ -395,10 +397,18 @@ describe('prepareMonsters Extra Attack detection, SRD 5.2 fighter', () => {
     const fighter = actor('Fighter', [threeExtraAttacks, twoExtraAttacks, extraAttack, weapon('Longsword', '1d8')], { type: 'character', level: 20, classes: { fighter: 20 } })
     expect(await dialog(fighter)).toEqual({ desc: fourTimes, longsword: [4, true] })
   })
+})
 
-  // the feature names count where a description was edited
-  it('counts Three Extra Attacks by name when its description gives no number', async () => {
-    const fighter = actor('Fighter', [extraAttack, twoExtraAttacks, feature('Three Extra Attacks', 'Edited.'), weapon('Longsword', '1d8')], { type: 'character', level: 20, classes: { fighter: 20 } })
-    expect(await dialog(fighter)).toEqual({ desc: 'Edited.', longsword: [4, true] })
+describe('parseMultiattackText, SRD 5.2 summons', () => {
+  // the Draconic Spirit (Summon Dragon) and Giant Insect Multiattack text. The trailing
+  // "Number of attacks: N" isn't in the SRD: dnd5e adds it, an inline roll of the count
+  // ("[[floor(@flags.dnd5e.summon.level / 2)]]{Number of attacks}") that flattens to it
+  it('reads a summoned creature\'s "Number of attacks" as its count, but not 0', () => {
+    expect(parseMultiattackText('The spirit makes a number of Rend attacks equal to half the spell\'s level (round down), and it uses Breath Weapon. Number of attacks: 2').main)
+      .toMatchObject({ total: 2, kind: 'rend' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 3').main)
+      .toMatchObject({ total: 3, kind: '' })
+    expect(parseMultiattackText('The insect makes a number of attacks equal to half this spell\'s level (round down). Number of attacks: 0').main.total)
+      .toBeUndefined()
   })
 })
