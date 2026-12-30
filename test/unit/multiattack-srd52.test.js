@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
+import { prepareMonsters } from '../../scripts/ui/dialog/dialog-context.js'
+import { actor, detect, feature, installMocks, monster, weapon } from './support/dnd5e-mocks.js'
 
 // Coverage of the multiattack detection in prepareMonsters for SRD 5.2 Multiattack text,
 // one or two monsters per phrasing. The parser was written for SRD 5.1 (see
@@ -24,16 +25,18 @@ import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
 // srdReading records that reading; it isn't asserted, and each such row is listed as a
 // todo below.
 //
-// SRD material in this file: monster names, their Multiattack descriptions, attack names
-// and damage dice.
+// SRD material in this file: monster names, their Multiattack descriptions, attack names,
+// damage dice, and the fighter's Extra Attack features.
 //
 // This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by
 // Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is
 // licensed under the Creative Commons Attribution 4.0 International License, available at
 // https://creativecommons.org/licenses/by/4.0/legalcode.
 
+let settings
+
 beforeEach(() => {
-  installMocks()
+  settings = installMocks()
 })
 
 // expected: weapon name -> [number of attacks, pre-checked]
@@ -356,5 +359,46 @@ describe('prepareMonsters multiattack detection, SRD 5.2 monsters', () => {
   const notReadTheSame = ['Ancient Bronze Dragon', 'Ancient Gold Dragon']
   it.each(srd52Multiattacks.filter(row => row.dnd5eDesc && !notReadTheSame.includes(row.monster)))('$monster: reads dnd5e\'s text the same: $dnd5eDesc', async ({ monster: name, dnd5eDesc, weapons, expected }) => {
     expect(await detect(monster(name, dnd5eDesc, weapons))).toEqual(expected)
+  })
+})
+
+// dnd5e's classes24 fighter has Extra Attack (level 5), Two Extra Attacks (11) and Three
+// Extra Attacks (20), each saying how many times the fighter attacks; a level 20 fighter
+// has all three. The descriptions' &Reference[Attack] flattens to "Attack".
+describe('prepareMonsters Extra Attack detection, SRD 5.2 fighter', () => {
+  const twice = 'You can attack twice instead of once whenever you take the Attack action on your turn.'
+  const threeTimes = 'You can attack three times instead of once whenever you take the Attack action on your turn.'
+  const fourTimes = 'You can attack four times instead of once whenever you take the Attack action on your turn.'
+  const extraAttack = feature('Extra Attack', twice)
+  const twoExtraAttacks = feature('Two Extra Attacks', threeTimes)
+  const threeExtraAttacks = feature('Three Extra Attacks', fourTimes)
+
+  // the dialog's description and the Longsword's attack count and pre-check
+  async function dialog(fighter) {
+    settings.showMultiattackDescription = true
+    const [monsters] = await prepareMonsters([fighter])
+    const { multiattackDesc, weapons } = monsters[fighter.id]
+    const [longsword] = Object.values(weapons)
+    return { desc: multiattackDesc, longsword: [longsword.numAttack, longsword.useButtonValue === 'checked'] }
+  }
+
+  it.each([
+    [5, [extraAttack], twice, 2],
+    [11, [extraAttack, twoExtraAttacks], threeTimes, 3],
+    [20, [extraAttack, twoExtraAttacks, threeExtraAttacks], fourTimes, 4],
+  ])('gives a level %i fighter the attacks and description of its highest feature', async (level, features, desc, attacks) => {
+    const fighter = actor('Fighter', [...features, weapon('Longsword', '1d8')], { type: 'character', level, classes: { fighter: level } })
+    expect(await dialog(fighter)).toEqual({ desc, longsword: [attacks, true] })
+  })
+
+  it('reads Three Extra Attacks listed before Extra Attack', async () => {
+    const fighter = actor('Fighter', [threeExtraAttacks, twoExtraAttacks, extraAttack, weapon('Longsword', '1d8')], { type: 'character', level: 20, classes: { fighter: 20 } })
+    expect(await dialog(fighter)).toEqual({ desc: fourTimes, longsword: [4, true] })
+  })
+
+  // the feature names count where a description was edited
+  it('counts Three Extra Attacks by name when its description gives no number', async () => {
+    const fighter = actor('Fighter', [extraAttack, twoExtraAttacks, feature('Three Extra Attacks', 'Edited.'), weapon('Longsword', '1d8')], { type: 'character', level: 20, classes: { fighter: 20 } })
+    expect(await dialog(fighter)).toEqual({ desc: 'Edited.', longsword: [4, true] })
   })
 })

@@ -62,6 +62,18 @@ describe('getMultiattackFromActor', () => {
     club.actor = actor
     expect(getMultiattackFromActor(club, await flattenMultiExtraDesc(actor))).toEqual([2, true])
   })
+
+  // a homebrew Extra Attack naming the fighter, in any case, scales by fighter levels
+  it.each(['Extra Attack (Fighter)', 'Extra Attack (fighter)', 'Extra Attack - FIGHTER'])('counts %s from a multiclass fighter\'s fighter levels', async (name) => {
+    const club = { ...greatclub }
+    const actor = {
+      ...makeActor([{ name, type: 'feat', system: { description: { value: '<p>Attack twice.</p>' } } }, club]),
+      classes: { fighter: { system: { levels: 11 } }, rogue: { system: { levels: 5 } } },
+      system: { details: { level: 16 } },
+    }
+    club.actor = actor
+    expect(getMultiattackFromActor(club, await flattenMultiExtraDesc(actor))).toEqual([3, false])
+  })
 })
 
 describe('parseMultiattackText', () => {

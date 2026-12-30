@@ -418,6 +418,20 @@ describe('prepareMonsters multiattack detection, corner cases', () => {
     expect(await detect(fighter)).toEqual({ 'Longsword': [attacks, false], 'Eldritch Blast': [beams, true], 'Fire Bolt': [1, false] })
   })
 
+  // dnd5e's SRD 5.1 fighter has Extra Attack, not 'Extra Attack (Fighter)'
+  const fighterExtraAttack = '<p>You can attack twice, instead of once, whenever you take the Attack action on your turn.</p><p>The number of attacks increases to three when you reach 11th level in this class and to four when you reach 20th level in this class.</p>'
+
+  it.each([[5, 2], [11, 3], [20, 4]])('gives a level %i SRD 5.1 fighter %i attacks from its Extra Attack text', async (level, attacks) => {
+    const fighter = actor('Fighter', [feature('Extra Attack', fighterExtraAttack), weapon('Longsword', '1d8')], { type: 'character', level, classes: { fighter: level } })
+    expect(await detect(fighter)).toEqual({ Longsword: [attacks, true] })
+  })
+
+  // the SRD counts levels in the fighter class, not character level
+  it('counts a multiclass fighter\'s attacks from its fighter levels', async () => {
+    const fighter = actor('Fighter', [feature('Extra Attack', fighterExtraAttack), weapon('Longsword', '1d8')], { type: 'character', level: 11, classes: { fighter: 5, rogue: 6 } })
+    expect(await detect(fighter)).toEqual({ Longsword: [2, true] })
+  })
+
   it('counts Eldritch Blast beams without any multiattack feature', async () => {
     const warlock = actor('Warlock', [
       weapon('Dagger', '1d4'),

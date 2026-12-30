@@ -141,15 +141,18 @@ export function feature(name, desc) {
  * @param {object} [options]
  * @param {string} [options.type] - 'npc' or 'character'
  * @param {number} [options.level] - caster level for an npc, character level otherwise
+ * @param {Object<string, number>} [options.classes] - levels per class identifier, as Actor5e#classes
+ *   gives them; left out, the actor has no classes property
  * @returns {object} actor mock
  */
-export function actor(name, items, { type = 'npc', level = 1 } = {}) {
+export function actor(name, items, { type = 'npc', level = 1, classes } = {}) {
   const result = {
     id: name.toLowerCase().replaceAll(' ', '-'),
     name,
     img: '',
     type,
     system: { attributes: { spell: { level } }, details: { level } },
+    ...(classes && { classes: Object.fromEntries(Object.entries(classes).map(([id, levels]) => [id, { system: { levels } }])) }),
     items: {
       contents: items,
       filter: fn => items.filter(fn),

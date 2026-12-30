@@ -1,19 +1,33 @@
 import { getActivityFromItem, isMobAttackItem } from './core/attack.js'
 import { getAverageDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
+import { getClassLevel } from './system/dnd5e.js'
 
 /**
- * Plain-text description of an actor's Multiattack or Extra Attack item,
- * flattened (see flattenEnrichedHTML) so the multiattack parser can split on spaces.
+ * The feature that sets an actor's number of attacks: its Multiattack, else the Extra Attack
+ * feature giving the most attacks, whatever the item order. SRD 5.2 fighters get Two Extra
+ * Attacks (level 11) and Three Extra Attacks (level 20) next to Extra Attack.
+ * @param {Actor5e} actor - the actor
+ * @returns {Item5e|undefined} the feature, or undefined if the actor has none
+ */
+function findAttackFeature(actor) {
+  const items = actor.items.contents
+  return items.find(i => i.name.startsWith('Multiattack'))
+    ?? items.find(i => i.name === 'Three Extra Attacks')
+    ?? items.find(i => i.name === 'Two Extra Attacks')
+    ?? items.find(i => i.name.startsWith('Extra Attack'))
+}
+
+/**
+ * Plain-text description of an actor's Multiattack or Extra Attack feature (see
+ * findAttackFeature), flattened (see flattenEnrichedHTML) so the multiattack parser can
+ * split on spaces.
  * @param {Actor5e} actor - The actor to inspect.
- * @returns {Promise<string>} The description, or '' if the actor has neither item.
+ * @returns {Promise<string>} The description, or '' if the actor has no such feature.
  */
 export async function flattenMultiExtraDesc(actor) {
-  // Multiattack before Extra Attack, whatever the item order
-  const items = actor.items.contents
-  const multiAttackItem = items.find(i => i.name.startsWith('Multiattack'))
-    ?? items.find(i => i.name.startsWith('Extra Attack'))
-  return flattenEnrichedHTML(multiAttackItem?.system?.description?.value, multiAttackItem)
+  const feature = findAttackFeature(actor)
+  return flattenEnrichedHTML(feature?.system?.description?.value, feature)
 }
 
 // number words the parser reads, and digits ("makes 2 pincer attacks", as dnd5e's SRD 5.2
@@ -300,26 +314,38 @@ export function getMultiattackFromActor(weaponData, desc, parsed) {
   // Extra Attack works with the Attack action, and casting a spell is another action (SRD 5.1
   // and 5.2), so spells keep their count; features that swap an attack for a cantrip aren't read
   else if (weaponData.type !== 'spell') {
-    // for actors with the Extra Attack item
-    if (actorData.items.getName('Extra Attack') !== undefined) {
-      multiattack = [2, false]
-    }
-    // for fighters
-    else if (actorData.items.getName('Extra Attack (Fighter)') !== undefined) {
-      let actorLevel = actorData.system.details.level
-      if (actorLevel < 11) {
-        multiattack = [2, false]
-      }
-      else if (actorLevel < 20) {
-        multiattack = [3, false]
-      }
-      // level 20 and above, e.g. with epic levels
-      else if (actorLevel >= 20) {
-        multiattack = [4, false]
-      }
-    }
+    const extraAttacks = getExtraAttackCount(actorData, desc)
+    if (extraAttacks !== undefined) multiattack = [extraAttacks, false]
   }
   return multiattack
+}
+
+/**
+ * Number of attacks an actor without a Multiattack makes with the Attack action, from its
+ * Extra Attack feature (see findAttackFeature). The SRD 5.1 fighter's Extra Attack says
+ * the number of attacks increases at levels 11 and 20, which is counted from the actor's
+ * fighter levels.
+ * @param {Actor5e} actor - the actor
+ * @param {string} desc - the actor's flattenMultiExtraDesc: that feature's description
+ * @returns {number|undefined} the number of attacks, or undefined with no Extra Attack feature
+ */
+function getExtraAttackCount(actor, desc) {
+  const extraAttack = findAttackFeature(actor)
+  if (!extraAttack) return undefined
+  // the names count even where a description was edited
+  if (extraAttack.name === 'Three Extra Attacks') return 4
+  if (extraAttack.name === 'Two Extra Attacks') return 3
+  const text = (desc ?? '').toLowerCase()
+  if (text.includes('attack four times')) return 4
+  if (text.includes('attack three times')) return 3
+  // homebrew names such as 'Extra Attack (Fighter)'; dnd5e's fighter features don't name the class
+  if (/fighter/i.test(extraAttack.name) || text.includes('number of attacks increases')) {
+    // the SRD counts levels in the fighter class
+    const level = getClassLevel(actor, 'fighter')
+    if (level >= 20) return 4
+    if (level >= 11) return 3
+  }
+  return 2
 }
 
 /**
