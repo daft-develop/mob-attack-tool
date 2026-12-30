@@ -65,7 +65,9 @@ export function getCritThreshold(activity) {
  * @returns {string} The simplified formula
  */
 export function simplifyFormula(formula) {
-  const simplified = dnd5e.dice.simplifyRollFormula(formula, { preserveFlavor: true })
+  // dnd5e drops numbers that total 0, so a formula of only numbers can come back
+  // empty (an unarmed strike with -1 Strength: 1 + -1)
+  const simplified = dnd5e.dice.simplifyRollFormula(formula, { preserveFlavor: true }) || '0'
   if (systemEqualOrNewerThan('5.0.0')) {
     return simplified
   }

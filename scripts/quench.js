@@ -444,6 +444,7 @@ export function registerQuenchBatches(quench) {
           expect(simplifyFormula('1d6+3'), 'simplify + 3').to.equal('1d6 + 3')
           expect(simplifyFormula('1d6 +3'), 'simplify + 3').to.equal('1d6 + 3')
           expect(simplifyFormula('1d6 + 0'), 'simplify + 0').to.equal('1d6')
+          expect(simplifyFormula('1 + -1'), 'constants that total 0').to.equal('0')
           expect(simplifyFormula('1d6 + -3'), 'simplify + -3').to.equal('1d6 - 3')
           expect(simplifyFormula('1d6 - -3'), 'simplify - -3').to.equal('1d6 + 3')
           expect(simplifyFormula('1d6 + +3'), 'simplify + +3').to.equal('1d6 + 3')
@@ -461,6 +462,8 @@ export function registerQuenchBatches(quench) {
           expect(getAverageDamage(['2d6', '1d4']), 'two formulas').to.equal(10)
           expect(getAverageDamage(['(1d4 + 2) * 2']), 'brackets').to.equal(9)
           expect(getAverageDamage(['1d6[fire] + 3[fire]']), 'flavor').to.equal(7)
+          expect(getAverageDamage([]), 'no damage').to.equal(0)
+          expect(getAverageDamage(['', '1d6']), 'blank formula').to.equal(4)
         })
       })
     },

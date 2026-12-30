@@ -73,10 +73,13 @@ export function getDamageFormulaAndType(weaponData, isVersatile = false) {
  * The midpoint of the minimum and maximum rolls: the exact average for sums and
  * differences of dice and numbers, and an estimate for dice modifiers like kh or r
  * @param {string[]} formulas - damage formulas, as getDamageFormulaAndType returns them
- * @returns {number} the average damage
+ * @returns {number} the average damage, 0 for a weapon with no damage formulas
  */
 export function getAverageDamage(formulas) {
-  const formula = formulas.join(' + ')
+  // A weapon or activity may have no damage parts (a net), and Foundry can't
+  // evaluate an empty Roll
+  const formula = formulas.filter(f => f?.trim()).join(' + ')
+  if (!formula) return 0
   const min = new Roll(formula).evaluateSync({ minimize: true }).total
   const max = new Roll(formula).evaluateSync({ maximize: true }).total
   return Math.ceil((min + max) / 2)
