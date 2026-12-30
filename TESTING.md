@@ -31,6 +31,6 @@ Each run starts Foundry on its own port (`FOUNDRY_PORT`) with a throwaway data f
 
 Close the test world (`FOUNDRY_WORLD`) in your own Foundry before a run: the world is copied when the test server starts, and a world that is open may be copied mid-write or fail to copy.
 
-Tests turn modules on or off in the throwaway world as they need them (`ensureModules` in `e2e/fixtures.mjs`); a target's `DISABLE_MODULES` leaves modules out entirely, e.g. midi-qol where it isn't compatible yet. Dice are scripted with `queueDice` (`e2e/dice.mjs`) and cleared after each test, tests place their own tokens (`e2e/scene.mjs`), and a test fails if the browser reports an error.
+Each run starts by deleting the copied world's chat messages and combats. Tests turn modules on or off in the throwaway world as they need them (`ensureModules` in `e2e/fixtures.mjs`, which also deletes the chat messages before it reloads); a target's `DISABLE_MODULES` leaves modules out entirely, e.g. midi-qol where it isn't compatible yet. Dice are scripted with `queueDice` (`e2e/dice.mjs`) and cleared after each test, tests place their own tokens (`e2e/scene.mjs`), and a test fails if the browser reports an error.
 
 To run the Quench batches by hand instead, enable Quench in your world and uncomment the `initQuenchTests()` lines in mobAttack.js (don't commit that).
