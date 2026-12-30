@@ -2,7 +2,7 @@
 	<div class="mat-label mat-col1">
 		<label class="mat-label mat-num-group">
 			<input type="number" class="mat-label mat-col1 numAttack" title="{{localize 'MAT.numAttacksTitle'}}"
-				name="{{this.numAttacksName}}" width="20" min="1" value="{{this.numAttack}}" onClick="this.select();" />
+				name="weapons.{{this.key}}.numAttack" min="1" value="{{this.numAttack}}" onClick="this.select();" />
 			<label class="mat-label mat-col2 mat-num-buttons">
 				<a name="decreaseNumAttack" class="increaseNumAttack" data-action="increaseNumAttack"><i class="fas fa-chevron-up"></i></a>
 				<a name="increaseNumAttack" class="decreaseNumAttack" data-action="decreaseNumAttack"><i class="fas fa-chevron-down"></i></a>
@@ -26,5 +26,5 @@
 		</a>
 	</div>
 	<input class="mat-label mat-col4 useWeapon" title="{{localize 'MAT.useWeaponTitle'}}" type="checkbox"
-		name="{{this.useButtonName}}" {{{this.useButtonValue}}} />
+		name="weapons.{{this.key}}.use" {{{this.useButtonValue}}} />
 </div>

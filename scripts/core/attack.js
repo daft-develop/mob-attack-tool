@@ -13,7 +13,8 @@ export function getActivityFromItem(actorItem) {
 
 /**
  * Whether an item can be used as a mob attack: it needs an attack activity
- * that deals damage, and spells must be cantrips or usable at will
+ * that deals damage, and spells must be cantrips or usable at will. Comments
+ * across the module call such an item a "weapon", whatever its item type
  * @param {Item5e} item - an item in an actor's inventory
  * @returns {boolean} true if the item can be used as a mob attack
  */
@@ -82,4 +83,17 @@ export function getAttackBonus(actorItem) {
   // remove spaces between leading - and number to prevent NaN results
   const modifierString = String(attackData?.labels?.modifier ?? 0).replaceAll(' ', '')
   return parseInt(modifierString)
+}
+
+/**
+ * A weapon's range as the dialog shows it, e.g. '20/60 ft.', 'Touch' or '-'
+ * @param {object} range - the attack activity's range
+ * @returns {string} the range text
+ */
+export function getRangeText(range) {
+  if (range.long > 0) return `${range.value}/${range.long} ${range.units}.`
+  if (range.value > 0) return `${range.value} ${range.units}.`
+  if (range.units === 'touch') return 'Touch'
+  if (range.units === 'self') return 'Self'
+  return '-'
 }

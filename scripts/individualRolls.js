@@ -1,8 +1,13 @@
 import { moduleName, templatePath } from './constants.js'
+import { getActivityFromItem } from './core/attack.js'
+import { getAttackerForHit, getWeaponAttackers } from './core/attackers.js'
+import { findWeaponMonster } from './core/monsters.js'
+import { isMonsterToken } from './foundry/targets.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { isPublicRollMode, showDiceSoNiceRoll, withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
 import { callOnUseMacroForHits, isMidiQolEnabled, runDamageOnlyWorkflow, waitForMidiRollComplete } from './integrations/midi-qol.js'
+import { getCritThreshold } from './system/dnd5e.js'
 import { getDamageFormulaAndType, sendChatMessage, getAttackBonus, getAttackData, getDamageOptions, getDamageMessageData, getTextFromAttackBonus } from './utils.js'
 
 export function rollMobAttackIndividually(data) {
@@ -14,14 +19,12 @@ async function rollMobAttackIndividuallySuspended(data) {
   // Cycle through selected weapons
   let attackData = []
   let messageData = { messages: {} }
-  let isVersatile
-  for (let [key, value] of Object.entries(data.attacks)) {
+  for (const [attackKey, value] of Object.entries(data.attacks)) {
+    // a versatile entry's attack key is its weapon key with the suffix, for every target
+    const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
+    const isVersatile = attackKey.endsWith(versatileSuffix)
+    const key = isVersatile ? attackKey.slice(0, -versatileSuffix.length) : attackKey
     for (let j = 0; j < value.length; j++) {
-      isVersatile = false
-      if (key.endsWith(`(${game.i18n.localize('Versatile')})`.replace(' ', '-'))) {
-        isVersatile = true
-        key = key.slice(0, key.indexOf(` (${game.i18n.localize('Versatile')})`))
-      }
       const weaponData = data.weapons[key]
       const actorName = weaponData.actor.name
       const finalAttackBonus = getAttackBonus(weaponData)
@@ -52,16 +55,11 @@ async function rollMobAttackIndividuallySuspended(data) {
       let attackRoll, attackRollEvaluated = [], successfulAttackRolls = []
       let atkRollData = []
 
-      // Determine crit threshold
-      let critThreshold = 20
-      if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-      }
-      else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-        critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-      }
+      const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
 
       let tokenAttackList = []
+      // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
+      const attackers = getWeaponAttackers(data.selectedTokenIds, t => isMonsterToken(t, weaponData.actor), weaponData.actor.id)
       let discardedRollTotal
       let discarded = false
       for (let i = 0; i < availableAttacks; i++) {
@@ -83,9 +81,10 @@ async function rollMobAttackIndividuallySuspended(data) {
         }
 
         // Determine crits and natural 1s
-        // Also, make a list of tokens that successfully attacked for (animation) macro purposes
+        // Also, make a list of tokens that successfully attacked for (animation) macro purposes.
+        // Each token makes up to its share of the attacks, rounded up, so every hit has a token
         let attackToken
-        let availableTokens = data.selectedTokenIds.filter(t => (!tokenAttackList.includes(t) || (canvas.tokens.get(t.tokenId).actor.id === weaponData.actor.id && tokenAttackList.filter(atkToken => atkToken.tokenId === t.tokenId).length < Math.floor(availableAttacks / data.numSelected))))
+        let availableTokens = attackers.filter(t => (!tokenAttackList.includes(t) || tokenAttackList.filter(atkToken => atkToken.tokenId === t.tokenId).length < Math.ceil(availableAttacks / attackers.length)))
         if (attackRollEvaluated[i].total - finalAttackBonus >= critThreshold) {
           numCrits++
           numHitAttacks += 1
@@ -124,10 +123,7 @@ async function rollMobAttackIndividuallySuspended(data) {
       const critMsg = (crits > 0) ? `, ${crits}${hitOrMiss}${game.i18n.localize('MAT.critHitDescription')}` : ``
       const pluralOrNot = ((numHitAttacks === 1) ? ` ${game.i18n.localize((availableAttacks > 1) ? 'MAT.oneAttackPlural' : 'MAT.oneAttackSingular')}` : ` ${game.i18n.localize((availableAttacks > 1) ? 'MAT.multipleAttackPlural' : 'MAT.multipleAttackSingular')}`)
 
-      let actorAmount = data.numSelected
-      if (data.monsters?.[weaponData.actor.id]?.['amount']) {
-        actorAmount = data.monsters[weaponData.actor.id]['amount']
-      }
+      const actorAmount = findWeaponMonster(data.monsters, key)?.amount || data.numSelected
 
       if (availableAttacks === undefined) break
 
@@ -203,14 +199,12 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
   // Check for midi-qol
   const midi_QOL_Active = isMidiQolEnabled()
 
-  // Determine crit threshold
-  let critThreshold = 20
-  if (weaponData.type === 'weapon' && weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'weaponCriticalThreshold')
-  }
-  else if (weaponData.type === 'spell' && weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold') > 0) {
-    critThreshold = weaponData.actor.getFlag('dnd5e', 'spellCriticalThreshold')
-  }
+  // the same threshold the attack rolls counted numCrits with
+  const critThreshold = getCritThreshold(getActivityFromItem(weaponData))
+
+  // whether the i-th hit is a crit, by its own attack roll's natural d20, so the crit
+  // damage goes on the hits that crit, in attack order
+  const isCritHit = i => successfulAttackRolls[i]?.total - finalAttackBonus >= critThreshold
 
   // Process attack and damage rolls
   // let showAttackRolls = game.user.getFlag(moduleName, 'showIndividualAttackRolls') ?? game.settings.get(moduleName, 'showIndividualAttackRolls')
@@ -225,16 +219,19 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
   if (numHitAttacks != 0) {
     // midi active
     if (midi_QOL_Active) {
+      // with individual damage rolls
       if (showDamageRolls) {
         for (let i = 0; i < numHitAttacks; i++) {
+          let hasCrit = false
           let [diceFormulas, damageTypes, damageTypeLabels] = getDamageFormulaAndType(weaponData, isVersatile)
 
           let diceFormula = diceFormulas.join(' + ')
           let damageType = damageTypes.join(', ')
           let damageRoll = new CONFIG.Dice.DamageRoll(diceFormula, { mod: attackData.ability == 'none' ? 0 : weaponData.actor.system.abilities[attackData.ability].mod }, { type: damageTypeLabels[0] })
 
-          if (numCrits > 0) {
-            // Add critical damage dice on each successful attack, up to the number of crits
+          if (isCritHit(i) && numCrits > 0) {
+            hasCrit = true
+            // Add critical damage dice to this hit's damage
             let critDice = [], critDie
             let damageRollDiceTerms = damageRoll.terms.filter(t => t.number > 0 && t.faces > 0)
             for (let term of damageRollDiceTerms) {
@@ -252,11 +249,23 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           damageRoll = await damageRoll.evaluate()
 
           // midi-qol animates this roll itself when the workflow posts it, so don't animate it twice
-          await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(numCrits > 0) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
+          const workflow = await runDamageOnlyWorkflow(weaponData, damageRoll, damageTypeLabels[0], targetToken, `${weaponData.name} - ${game.i18n.localize('Damage Roll')} (${damageType})${(hasCrit) ? ` (${game.i18n.localize('MAT.critIncluded')})` : ``}`)
           // after issuing the workflow, wait until it signals complete, or 4 seconds has passed, whichever is first
           await waitForMidiRollComplete(4000)
+          // midi-qol doesn't run On Use macros for a damage-only workflow, so run them
+          // for this hit, by the token that made it
+          const attacker = getAttackerForHit(tokenAttackList, i)
+          await callOnUseMacroForHits(weaponData, workflow, {
+            data, targetToken, damageRoll, damageTypes, isVersatile,
+            numHitAttacks: 1,
+            tokenAttackList: attacker ? [attacker] : [],
+            attackRoll: successfulAttackRolls[i],
+            attackTotal: successfulAttackRolls[i]?.total,
+            isCritical: hasCrit,
+          })
         }
       }
+      // midi with single condensed damage roll
       else {
         await new Promise(resolve => setTimeout(resolve, 300))
         let [diceFormulas, damageTypes, damageTypeLabels] = getDamageFormulaAndType(weaponData, isVersatile)
@@ -297,11 +306,13 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
       // Midi-QOL not active
     }
     else {
+      // no midi, individual damage rolls
       if (showDamageRolls) {
         for (let i = 0; i < numHitAttacks; i++) {
           await new Promise(resolve => setTimeout(resolve, 300))
           let damageOptions
-          if (successfulAttackRolls[i].total - finalAttackBonus >= critThreshold && numCrits > 0) {
+          if (isCritHit(i) && numCrits > 0) {
+            // note: critical applied here via passing true to getDamageOptions
             damageOptions = getDamageOptions(true, getDamageTargetId(targetId), isVersatile)
             numCrits--
           }
@@ -311,6 +322,7 @@ export async function processIndividualDamageRolls(data, weaponData, finalAttack
           await attackData.rollDamage(damageOptions.damage, damageOptions.dialog, { ...damageOptions.message, data: withHiddenDiceFlag(damageOptions.message.data) })
         }
       }
+      // No midi, single condensed damage roll
       else {
         // Condense the damage rolls.
         let [diceFormulas, damageTypes, damageTypeLabels] = getDamageFormulaAndType(weaponData, isVersatile)

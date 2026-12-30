@@ -54,9 +54,11 @@ export function getDamageFormulaAndType(weaponData, isVersatile = false) {
       }
     }
     else {
-      // for non-spell damage formulas, the first available formula should add the magicalBonus, if it exists
+      // for non-spell damage formulas, the first available formula should add the magicalBonus, if it exists.
+      // A magic weapon may have none (SRD 5.1 Androsphinx's Claw: magicalBonus ''), and "+ " alone
+      // would leave a formula dnd5e can't simplify
       let formula = (((isVersatile && lengthIndex === 0) ? attackData.damage.versatile : diceFormulaParts[0]).replace('@mod', attackData.ability == 'none' ? 0 : weaponData.actor.system.abilities[attackData.ability].mod))
-      if (lengthIndex === 0 && weaponData.system.magicAvailable) {
+      if (lengthIndex === 0 && weaponData.system.magicAvailable && Number(weaponData.system.magicalBonus)) {
         formula += '+ ' + weaponData.system.magicalBonus
       }
       diceFormulas.push(simplifyFormula(formula))
@@ -64,4 +66,18 @@ export function getDamageFormulaAndType(weaponData, isVersatile = false) {
     lengthIndex++
   }
   return [diceFormulas, damageTypes, damageTypeLabels]
+}
+
+/**
+ * Average damage of a set of damage formulas, rounded up
+ * The midpoint of the minimum and maximum rolls: the exact average for sums and
+ * differences of dice and numbers, and an estimate for dice modifiers like kh or r
+ * @param {string[]} formulas - damage formulas, as getDamageFormulaAndType returns them
+ * @returns {number} the average damage
+ */
+export function getAverageDamage(formulas) {
+  const formula = formulas.join(' + ')
+  const min = new Roll(formula).evaluateSync({ minimize: true }).total
+  const max = new Roll(formula).evaluateSync({ maximize: true }).total
+  return Math.ceil((min + max) / 2)
 }

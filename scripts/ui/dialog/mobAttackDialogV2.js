@@ -3,11 +3,14 @@ import { checkTarget, getSelectedTokenIds, getSelectedTokens, getTargetData, sel
 import { sumCheckedAttacks, sumTargetAttacks } from '../../core/attack-totals.js'
 import { buildMacroName, buildQuickRollCommand } from '../../core/macro-export.js'
 import { getTargetActor, withoutTargetedClones } from '../../integrations/multilevel-tokens.js'
-import { escapeHTML, findMonsterActor, findWeaponEntries, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
+import { findMonsterActor, findMonsterActors, getTokensToRelease, getTokensToReselect, isSameMonster } from '../../core/monsters.js'
+import { escapeHTML, getMobActors, getUserMobNames, prepareMonsters, prepareMobAttack, stepMobName } from './dialog-context.js'
 import { rollMobAttack } from '../../mobRules.js'
 import { rollMobAttackIndividually } from '../../individualRolls.js'
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+const { FormDataExtended } = foundry.applications.ux
+const { expandObject } = foundry.utils
 
 export async function createAndRenderDialog() {
   // First time opening the dialog, so no changes yet
@@ -23,6 +26,11 @@ export async function createAndRenderDialog() {
 
 class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
   #dragDrop
+
+  // ids of tokens released by lowering a monster's count, oldest first,
+  // so raising the count again can select them back; cleared when the dialog
+  // takes a new mob (any render that isn't a local update)
+  #releasedTokenIds = []
 
   constructor(...args) {
     super(...args)
@@ -40,6 +48,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     this.mat.collapsibleCSS = 'mat-collapsible-content-closed'
     this.mat.collapsiblePlusMinus = 'plus'
 
+    this.mat.rollType = 'normal'
     this.mat.rollTypeSelection = { advantage: '', normal: 'selected', disadvantage: '' }
 
     this.mat.numTotalAttacks = 0
@@ -215,6 +224,8 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // determine if newly determined monsters (+ weapons) should be used, or the already stored (and posssibly modified) data
     if (!this.mat.localUpdate) {
+      // a new mob: tokens released from the previous one are not its own
+      this.#releasedTokenIds = []
       this.mat.actorList = _actorList
       this.mat.monsters = _monsters
       this.mat.weapons = { ..._weapons }
@@ -265,16 +276,11 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     matContext.isGM = game.user.isGM
 
-    let _weaponArray = []
-    for (let [, weaponData] of Object.entries(_weapons)) {
-      _weaponArray.push(weaponData)
-    }
     let _monsterArray = []
     for (let [, monsterData] of Object.entries(_monsters)) {
       _monsterArray.push(monsterData)
     }
     this.mat.monsterArray = _monsterArray
-    this.mat.weaponArray = _weaponArray
 
     context.mat = matContext
 
@@ -464,57 +470,86 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {HTMLElement} target - the capturing HTML element which defined a [data-action]
    */
   static async _increaseNumMonster(event, target) {
-    let monsterId = target.parentElement.previousElementSibling.getAttribute('name')
-    for (let monsterKey of Object.keys(this.mat.monsters)) {
-      if (monsterKey === monsterId) {
-        const actor = findMonsterActor(this.mat.actorList, monsterKey)
-        if (!actor) break
-        this.mat.actorList.push(actor)
-        let [monsters, weapons, availableAttacks] = await prepareMonsters(this.mat.actorList, true, this.mat.monsters)
-        this.mat.monsters = monsters
-        this.mat.weapons = weapons
-        this.mat.availableAttacks = availableAttacks
-        break
-      }
-    }
+    const monsterKey = target.parentElement.previousElementSibling.getAttribute('name')
+    await this.#setMonsterCount(monsterKey, findMonsterActors(this.mat.actorList, monsterKey).length + 1)
     this.mat.localUpdate = true
     this.render()
   }
 
   static async _decreaseNumMonster(event, target) {
-    let _numMonster = parseInt(target.parentElement.previousElementSibling.value)
-    if (Number.isNaN(_numMonster) || _numMonster == null || _numMonster == undefined) {
-      _numMonster = 1
-    }
-    let _updatedNumMonster = _numMonster - 1
-    let _monsterId = target.parentElement.previousElementSibling.getAttribute('name')
-    if (Object.keys(this.mat.monsters).includes(_monsterId)) {
-      // deselect one monster token
-      let _monsterTokens = getSelectedTokens().filter(t => t.actor.id === _monsterId)
-      if (_monsterTokens.length > _updatedNumMonster) {
-        this.currentlySelectingTokens = true
-        _monsterTokens[0]?.release()
-        this.currentlySelectingTokens = false
-      }
-
-      // remove monster from mob list
-      let _removalIndex = 0
-      for (let i = 0; i < this.mat.actorList.length; i++) {
-        if (this.mat.actorList[i].id === _monsterId) {
-          _removalIndex = i
-          break
-        }
-      }
-      this.mat.actorList.splice(_removalIndex, 1)
-
-      let [monsters, weapons, availableAttacks] = await prepareMonsters(this.mat.actorList, true, this.mat.monsters)
-      this.mat.monsters = monsters
-      this.mat.weapons = weapons
-      this.mat.availableAttacks = availableAttacks
-    }
-    // }
+    const monsterKey = target.parentElement.previousElementSibling.getAttribute('name')
+    // down to 0 removes the monster from the mob
+    await this.#setMonsterCount(monsterKey, Math.max(0, findMonsterActors(this.mat.actorList, monsterKey).length - 1))
     this.mat.localUpdate = (this.mat.actorList.length > 0)
     this.render()
+  }
+
+  /**
+   * Change how many of a monster's actors are in the mob, keeping the selected
+   * tokens in step, without re-rendering
+   * Lowering removes the monster's last actors, so the monsters before it keep
+   * their keys, and releases tokens until no more of the monster's tokens are
+   * selected than the new count, first those no remaining actor holds (see
+   * getTokensToRelease).
+   * Raising selects back tokens this dialog released and adds their actors, with
+   * their own items, then adds copies of the monster's first actor for the rest
+   * @param {string} monsterKey - the monster's key, see getMonsterKeys
+   * @param {number} count - the new number of the monster's actors
+   */
+  async #setMonsterCount(monsterKey, count) {
+    const monsterActors = findMonsterActors(this.mat.actorList, monsterKey)
+    if (!(monsterKey in this.mat.monsters) || monsterActors.length === 0 || count === monsterActors.length) return
+    const monsterTokens = getSelectedTokens().filter(t => isSameMonster(t.actor, monsterActors[0]))
+    if (count < monsterActors.length) {
+      for (const token of getTokensToRelease(monsterTokens, monsterActors, count)) this.#releaseToken(token)
+      for (const actor of monsterActors.slice(count).reverse()) {
+        this.mat.actorList.splice(this.mat.actorList.lastIndexOf(actor), 1)
+      }
+    }
+    else {
+      const reselected = this.#reselectReleasedTokens(monsterActors[0], getTokensToReselect(monsterTokens.length, monsterActors.length, count))
+      for (let i = monsterActors.length; i < count; i++) {
+        this.mat.actorList.push(reselected.shift()?.actor ?? monsterActors[0])
+      }
+    }
+    const [monsters, weapons, availableAttacks] = await prepareMonsters(this.mat.actorList, true, this.mat.monsters)
+    this.mat.monsters = monsters
+    this.mat.weapons = weapons
+    this.mat.availableAttacks = availableAttacks
+  }
+
+  /**
+   * Release a selected token without re-rendering, remembering it so raising
+   * its monster's count again can select it back
+   * @param {Token5e} [token] - the token to release
+   */
+  #releaseToken(token) {
+    if (!token) return
+    this.currentlySelectingTokens = true
+    token.release()
+    this.currentlySelectingTokens = false
+    this.#releasedTokenIds.push(token.id)
+  }
+
+  /**
+   * Select back tokens released by #releaseToken, most recently released
+   * first, without re-rendering. Skips tokens no longer on the scene, already
+   * selected, or no longer the same monster (e.g. their items changed)
+   * @param {Actor5e} monsterActor - one of the monster's actors
+   * @param {number} count - the most tokens to select
+   * @returns {Token5e[]} the tokens selected back
+   */
+  #reselectReleasedTokens(monsterActor, count) {
+    const reselected = []
+    this.currentlySelectingTokens = true
+    for (let i = this.#releasedTokenIds.length - 1; i >= 0 && reselected.length < count; i--) {
+      const token = canvas.tokens.get(this.#releasedTokenIds[i])
+      if (!token?.actor || token.controlled || !isSameMonster(token.actor, monsterActor)) continue
+      this.#releasedTokenIds.splice(i, 1)
+      if (token.control({ releaseOthers: false })) reselected.push(token)
+    }
+    this.currentlySelectingTokens = false
+    return reselected
   }
 
   static async _increaseNumAttack(event, target) {
@@ -537,22 +572,46 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     if (Number.isNaN(numAttack)) {
       numAttack = 1
     }
-    const updatedNumAttack = (delta < 0) ? Math.max(1, numAttack + delta) : numAttack + delta
-    for (const weapon of findWeaponEntries(this.mat.monsters, input.getAttribute('name').slice(10))) {
-      weapon.numAttack = updatedNumAttack
-    }
+    input.value = (delta < 0) ? Math.max(1, numAttack + delta) : numAttack + delta
+    this.#readForm()
     this.mat.localUpdate = true
     this.render()
   }
 
+  /**
+   * Copy each weapon's use checkbox and number of attacks, and the roll type, from the
+   * form into this.mat
+   * The weapon partial names its fields weapons.<weapon key>.use and .numAttack, so
+   * expandObject nests them by weapon key; weapon keys have no dots (see prepareMonsters).
+   * The roll type select is only there with the askRollType setting
+   */
+  #readForm() {
+    const { weapons = {}, rollType } = expandObject(new FormDataExtended(this.element).object)
+    if (rollType) {
+      this.mat.rollType = rollType
+      this.mat.rollTypeSelection = { advantage: '', normal: '', disadvantage: '', [rollType]: 'selected' }
+    }
+    for (const monster of Object.values(this.mat.monsters)) {
+      for (const [key, weapon] of Object.entries(monster.weapons)) {
+        if (!(key in weapons)) continue
+        weapon.useButtonValue = weapons[key].use ? 'checked' : ''
+        weapon.numAttack = weapons[key].numAttack
+      }
+    }
+  }
+
   static async _displayWeapon(event, target) {
-    const weapon = this.mat.weaponArray.find(w => w.id === target.dataset?.itemId)
-    weapon?.sheet.render(true)
+    // data-item-id is the weapon key, see prepareMonsters
+    this.mat.weapons[target.dataset?.itemId]?.sheet.render(true)
   }
 
   static async _displayMonster(event, target) {
-    const monster = this.mat.monsterArray.find(m => m.id === target.dataset?.itemId)
-    game.actors.get(monster?.id)?.sheet.render(true)
+    // data-item-id is the monster key, see prepareMonsters. Open the group's own
+    // actor: for unlinked tokens, a token's actor with the items the dialog lists
+    const monster = this.mat.monsters[target.dataset?.itemId]
+    if (!monster) return
+    const actor = findMonsterActor(this.mat.actorList, monster.id) ?? game.actors.get(monster.actorId)
+    actor?.sheet.render(true)
   }
 
   static async _toggleCollapse() {
@@ -566,9 +625,6 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
       this.mat.collapsiblePlusMinus = 'plus'
       this.mat.collapsibleCSS = 'mat-collapsible-content-closed'
     }
-    let rollTypeOptions = { advantage: '', normal: '', disadvantage: '' }
-    rollTypeOptions[$(this.element).find('[name=rollType]')[0]?.value ?? 'normal'] = 'selected'
-    this.mat.rollTypeSelection = rollTypeOptions
     this.mat.localUpdate = true
     this.render()
   }
@@ -607,7 +663,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // prepare data
     const selectedTokenIds = getSelectedTokenIds()
-    let mobAttackData = await prepareMobAttack($(this.element), selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList)
+    let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.mat.rollType)
 
     // Create macro
     let key = Object.keys(mobAttackData.attacks)[0]
@@ -676,7 +732,7 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (checkTarget()) {
       const selectedTokenIds = getSelectedTokenIds()
-      let mobAttackData = await prepareMobAttack($(this.element), selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList)
+      let mobAttackData = await prepareMobAttack(selectedTokenIds, this.mat.weapons, this.mat.availableAttacks, this.mat.targets, this.mat.targetAC + game.settings.get(moduleName, 'savedArmorClassMod'), this.mat.numSelected, this.mat.monsters, this.mat.actorList, this.mat.rollType)
       mobAttackData.event = event
       const mobRulesSetting = game.settings.get(moduleName, 'mobRules')
       if (game.settings.get(moduleName, 'mobRules') === 'individual') {
@@ -697,21 +753,20 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
 
     this.#dragDrop.forEach(d => d.bind(this.element))
 
-    const numAttackInput = this.element.querySelectorAll('.numAttack')
-    for (const input of numAttackInput) {
+    const weaponInputs = this.element.querySelectorAll('.numAttack, .useWeapon')
+    for (const input of weaponInputs) {
       input.addEventListener('change', (e) => {
         e.preventDefault()
         e.stopImmediatePropagation()
 
-        let weaponId = e.currentTarget.getAttribute('name').slice(10)
-        let updatedNumAttack = this.element.querySelector(`input[name="numAttacks${weaponId}"]`)?.value
-        for (const weapon of findWeaponEntries(this.mat.monsters, weaponId)) {
-          weapon.numAttack = updatedNumAttack
-        }
+        this.#readForm()
         this.mat.localUpdate = true
         this.render()
       })
     }
+
+    // keep the roll type in this.mat, for prepareMobAttack and the next render
+    this.element.querySelector('[name=rollType]')?.addEventListener('change', () => this.#readForm())
 
     const numMonsterInput = this.element.querySelectorAll('.numMonster')
     for (const input of numMonsterInput) {
@@ -719,82 +774,12 @@ class MobAttackDialogV2 extends HandlebarsApplicationMixin(ApplicationV2) {
         e.preventDefault()
         e.stopImmediatePropagation()
 
-        let _monsterId = e.currentTarget.getAttribute('name')
-        let _updatedNumMonster = parseInt(this.element.querySelector(`input[name="${_monsterId}"]`)?.value)
-        if (Number.isNaN(_updatedNumMonster) || _updatedNumMonster == null || _updatedNumMonster == undefined) {
-          return
-        }
-        if (Object.keys(this.mat.monsters).includes(_monsterId)) {
-          // check if this is add, remove, or no change
-          // for both canvas tokens and (the potentially larger) actor list
-          let _monsterTokens = getSelectedTokens().filter(t => t.actor.id === _monsterId)
-          let _monsterActors = this.mat.actorList.filter(t => t.id == _monsterId)
-          let _deltaTokens = _updatedNumMonster - _monsterTokens.length
-          let _deltaActors = _updatedNumMonster - _monsterActors.length
+        const monsterKey = e.currentTarget.getAttribute('name')
+        const count = parseInt(e.currentTarget.value)
+        // typing 0 or nothing leaves the count as it is; the down arrow removes a monster
+        if (Number.isNaN(count) || count < 1) return
+        await this.#setMonsterCount(monsterKey, count)
 
-          // no change
-          if (_deltaActors == 0 || _updatedNumMonster < 1)
-            return
-
-          // actor (and maybe token) removal
-          if (_deltaActors < 0) {
-            // flip positive for easier reading
-            let _removalActorCount = -1 * _deltaActors
-            let _removalTokenCount = -1 * _deltaTokens
-
-            // release the equivalent number of tokens
-            let _released = 0
-            while (_removalActorCount > 0) {
-              if (_removalTokenCount > 0) {
-                this.currentlySelectingTokens = true
-                _monsterTokens[_released]?.release()
-                _released++
-                _removalTokenCount--
-                this.currentlySelectingTokens = false
-              }
-              // remove monster(s) from mob list
-              let _removalIndex = 0
-              for (let ri = 0; ri < this.mat.actorList.length; ri++) {
-                if (this.mat.actorList[ri].id === _monsterId) {
-                  _removalIndex = ri
-                  break
-                }
-              }
-              this.mat.actorList.splice(_removalIndex, 1)
-              _removalActorCount--
-            }
-          }
-          else {
-            // adding more monsters (_delta > 0)
-            // actor only (no token adds)
-            const actor = findMonsterActor(this.mat.actorList, _monsterId)
-            for (let i = 0; actor && i < _deltaActors; i++) {
-              this.mat.actorList.push(actor)
-            }
-          }
-
-          // update list on remove or addition
-          let [monsters, weapons, availableAttacks] = await prepareMonsters(this.mat.actorList, true, this.mat.monsters)
-          this.mat.monsters = monsters
-          this.mat.weapons = weapons
-          this.mat.availableAttacks = availableAttacks
-        }
-
-        this.mat.localUpdate = true
-        this.render()
-      })
-    }
-
-    const weaponChange = this.element.querySelectorAll('.useWeapon')
-    for (const input of weaponChange) {
-      input.addEventListener('change', (e) => {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-
-        let weaponId = e.currentTarget.getAttribute('name').slice(3)
-        for (const weapon of findWeaponEntries(this.mat.monsters, weaponId)) {
-          weapon.useButtonValue = (weapon.useButtonValue === `checked`) ? `` : `checked`
-        }
         this.mat.localUpdate = true
         this.render()
       })

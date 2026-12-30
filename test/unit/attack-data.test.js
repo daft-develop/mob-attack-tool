@@ -153,6 +153,13 @@ describe('getDamageFormulaAndType', () => {
     expect(getDamageFormulaAndType(item)[0]).toEqual(['1d8 + 3+ 2', '1d6'])
   })
 
+  // e.g. SRD 5.1 Androsphinx's Claw: magical, with magicalBonus ''
+  it('adds nothing for a magic weapon without a magical bonus', () => {
+    const item = weapon({ parts: [['1d8', 'slashing', true], ['1d6', 'fire']], magicalBonus: '' })
+    item.system.magicAvailable = true
+    expect(getDamageFormulaAndType(item)[0]).toEqual(['1d8 + 3', '1d6'])
+  })
+
   it.each([[1, '1d10'], [5, '2d10'], [11, '3d10'], [17, '4d10']])(
     'scales a cantrip at caster level %i to %s', (level, expected) => {
       getCasterLevel.mockReturnValue(level)

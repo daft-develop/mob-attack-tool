@@ -6,7 +6,8 @@ import stylistic from '@stylistic/eslint-plugin'
 /** @type {import('eslint').Linter.Config[]} */
 export default [
   {
-    ignores: ['foundry.js', 'foundry/**/*'],
+    // build/test output isn't source; ESLint's flat config doesn't read .gitignore
+    ignores: ['foundry.js', 'foundry/**/*', 'test-results/**', 'playwright-report/**', 'coverage/**'],
   },
   {
     languageOptions: {

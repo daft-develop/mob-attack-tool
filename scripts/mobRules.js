@@ -1,4 +1,7 @@
 import { moduleName, templatePath } from './constants.js'
+import { getWeaponAttackers } from './core/attackers.js'
+import { findWeaponMonster } from './core/monsters.js'
+import { isMonsterToken } from './foundry/targets.js'
 import { getDamageTargetId, getTargetToken } from './integrations/multilevel-tokens.js'
 import { withDiceSoNiceSuspended, withHiddenDiceFlag } from './integrations/dice-so-nice.js'
 import { playAttackAnimations } from './integrations/automated-animations.js'
@@ -18,15 +21,12 @@ async function rollMobAttackSuspended(data, mobRulesSetting) {
   // Cycle through selected weapons
   let attackData = []
   let messageData = { messages: {} }
-  let isVersatile
-  for (let [key, value] of Object.entries(data.attacks)) {
+  for (const [attackKey, value] of Object.entries(data.attacks)) {
+    // a versatile entry's attack key is its weapon key with the suffix, for every target
+    const versatileSuffix = ` (${game.i18n.localize('Versatile')})`
+    const isVersatile = attackKey.endsWith(versatileSuffix)
+    const key = isVersatile ? attackKey.slice(0, -versatileSuffix.length) : attackKey
     for (let j = 0; j < value.length; j++) {
-      isVersatile = false
-      if (key.endsWith(`(${game.i18n.localize('Versatile')})`.replace(' ', '-'))) {
-        isVersatile = true
-        key = key.slice(0, key.indexOf(` (${game.i18n.localize('Versatile')})`))
-      }
-
       let targetAC = data.targets.filter(t => t.targetId === value[j].targetId)[0]?.targetAC
       const weaponData = data.weapons[key]
       const actorName = weaponData.actor.name
@@ -59,14 +59,12 @@ async function rollMobAttackSuspended(data, mobRulesSetting) {
         const sOrNot = ((numHitAttacks > 1) ? 's' : '')
         const targetACtext = game.user.isGM ? `${game.i18n.localize('MAT.targetAC')} ${targetAC}` : ``
 
-        let actorAmount = data.numSelected
-        if (data.monsters?.[weaponData.actor.id]?.['amount']) {
-          actorAmount = data.monsters[weaponData.actor.id]['amount']
-        }
+        const actorAmount = findWeaponMonster(data.monsters, key)?.amount || data.numSelected
 
         let tokenAttackList = []
         let attackToken
-        let availableTokens = data.selectedTokenIds.filter(t => !tokenAttackList.includes(t))
+        // the weapon's monster's tokens, so a token group's own weapon plays from its tokens
+        let availableTokens = getWeaponAttackers(data.selectedTokenIds, t => isMonsterToken(t, weaponData.actor), weaponData.actor.id)
         for (let i = 0; i < numHitAttacks; i++) {
           attackToken = availableTokens[Math.floor(Math.random() * availableTokens.length)]
           if (attackToken) tokenAttackList.push(attackToken)

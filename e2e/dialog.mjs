@@ -40,7 +40,7 @@ export function weaponId(page, actorName, weaponName) {
  * @param {string[]} ids - item ids; add ' (Versatile)' for a versatile entry
  */
 export async function useOnlyWeapons(dialog, ids) {
-  const wanted = new Set(ids.map(id => `use${id.replace(' ', '-')}`))
+  const wanted = new Set(ids.map(id => `weapons.${id}.use`))
   for (const box of await dialog.locator('input.useWeapon').all()) {
     const name = await box.getAttribute('name')
     await box.setChecked(wanted.has(name))

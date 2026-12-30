@@ -2,7 +2,7 @@
 	<div class="mat-label mat-col1">
 		<label class="mat-label mat-num-group-monster">
 			<input type="number" class="mat-label mat-col1 numMonster" title="Number of {{this.actorName}}"
-				name="{{this.actorId}}" width="20" min="1" value="{{this.amount}}" onClick="this.select();" />
+				name="{{this.id}}" min="1" value="{{this.amount}}" onClick="this.select();" />
 			<label class="mat-label mat-col2 mat-num-buttons">
 				<a name="decreaseNumMonster" class="increaseNumMonster" data-action="increaseNumMonster"><i class="fas fa-chevron-up"></i></a>
 				<a name="increaseNumMonster" class="decreaseNumMonster" data-action="decreaseNumMonster"><i class="fas fa-chevron-down"></i></a>
@@ -12,9 +12,9 @@
 	<!-- <label class="mat-label mat-col1">{{this.actorAmount}}</label> -->
 	<label class="mat-label mat-col2">
 		<img class="mat-monster-icon mat-monster" src="{{actorImg}}" title="Open {{this.actorNameImg}} sheet" width="36"
-			height="36" data-item-id="{{this.actorId}}" data-action="displayMonster">
+			height="36" data-item-id="{{this.id}}" data-action="displayMonster">
 	</label>
-	<label class="mat-label mat-col3 mat-monster-name"><a class="mat-monster" data-item-id="{{this.actorId}}"
+	<label class="mat-label mat-col3 mat-monster-name"><a class="mat-monster" data-item-id="{{this.id}}"
 			title="Open {{this.actorName}} sheet" data-action="displayMonster">{{this.actorName}}</a></label>
 </div>
 {{#if this.multiattackDesc}}

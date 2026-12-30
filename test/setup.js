@@ -68,6 +68,8 @@ globalThis.foundry.applications = {
 globalThis.foundry.utils = {
   ...globalThis.foundry.utils,
   expandObject: obj => obj,
+  // Deep copy through JSON, like Foundry's foundry.utils.duplicate
+  duplicate: obj => JSON.parse(JSON.stringify(obj)),
   // Read a dotted property path, like Foundry's foundry.utils.getProperty
   getProperty: (object, path) => path.split('.').reduce((value, key) => value?.[key], object),
 }

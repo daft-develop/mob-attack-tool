@@ -34,6 +34,30 @@ export function getCasterLevel(actor) {
 }
 
 /**
+ * Return an actor's levels in one class, such as 'fighter'
+ * Actor5e#classes keys the actor's class items by identifier (dnd5e 4.3+); an actor
+ * without that class falls back to its character level
+ * @param {Actor5e} actor - the actor
+ * @param {string} identifier - the class identifier
+ * @returns {number|undefined} the class levels, or the character level
+ */
+export function getClassLevel(actor, identifier) {
+  return actor.classes?.[identifier]?.system?.levels ?? actor.system.details.level
+}
+
+/**
+ * The lowest natural d20 that crits with an attack, as dnd5e works it out: the lowest
+ * of the activity's own threshold and its item's (the actor's weapon or spell critical
+ * threshold flag), or 20. Both the attack rolls and their damage use it, so the crit
+ * damage goes on the hits the attack rolls counted as crits
+ * @param {AttackActivity|undefined} activity - the attack activity the mob attack uses
+ * @returns {number} the critical threshold
+ */
+export function getCritThreshold(activity) {
+  return activity?.criticalThreshold ?? 20
+}
+
+/**
  * Simplify a roll formula using dnd5e's dice helpers
  * Before dnd5e 5.0, negative modifiers didn't get the same leading/trailing
  * space as positive modifiers, so add it

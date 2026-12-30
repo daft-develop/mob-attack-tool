@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sumCheckedAttacks, sumTargetAttacks } from '../../scripts/core/attack-totals.js'
+import { countTargetAttacks, sumCheckedAttacks, sumTargetAttacks } from '../../scripts/core/attack-totals.js'
 
 describe('sumCheckedAttacks', () => {
   const monsters = {
@@ -39,5 +39,26 @@ describe('sumTargetAttacks', () => {
 
   it('returns zeros for a target with no attacks', () => {
     expect(sumTargetAttacks([])).toEqual({ numAttacks: 0, averageDamage: 0 })
+  })
+})
+
+describe('countTargetAttacks', () => {
+  const suffix = ' (Versatile)'
+
+  // checking both of a versatile weapon's entries rolls each entry's own attacks
+  it('counts a versatile weapon\'s normal and versatile entries apart', () => {
+    const normal = { key: 'longsword', weaponId: 'longsword', weaponName: 'Longsword' }
+    const versatile = { key: 'longsword (Versatile)', weaponId: 'longsword', weaponName: 'Longsword (Versatile)' }
+    const weapons = [normal, normal, versatile, versatile, { key: 'dagger', weaponId: 'dagger' }]
+    expect(countTargetAttacks(weapons, 'longsword', 'longsword', suffix)).toBe(2)
+    expect(countTargetAttacks(weapons, 'longsword', 'longsword (Versatile)', suffix)).toBe(2)
+    expect(countTargetAttacks(weapons, 'dagger', 'dagger', suffix)).toBe(1)
+  })
+
+  // entries in macros exported before they had their own key, as on main
+  it('tells older entries apart by the suffix on their name', () => {
+    const weapons = [{ weaponId: 'longsword', weaponName: 'Longsword' }, { weaponId: 'longsword', weaponName: 'Longsword (Versatile)' }]
+    expect(countTargetAttacks(weapons, 'longsword', 'longsword', suffix)).toBe(1)
+    expect(countTargetAttacks(weapons, 'longsword', 'longsword (Versatile)', suffix)).toBe(1)
   })
 })

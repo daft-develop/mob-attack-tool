@@ -1,5 +1,6 @@
 import { getAttackBonus, getDamageFormulaAndType, getAttackData, simplifyFormula } from './utils.js'
 import { systemEqualOrNewerThan, foundryEqualOrNewerThan } from './versions.js'
+import { getAverageDamage } from './core/damage.js'
 
 /**
  * The scene's tokens, without Multilevel Tokens clones, which some test
@@ -7,6 +8,105 @@ import { systemEqualOrNewerThan, foundryEqualOrNewerThan } from './versions.js'
  * @returns {Token5e[]} the tokens
  */
 const sceneTokens = () => canvas.tokens.placeables.filter(t => !t.document.flags?.['multilevel-tokens'])
+
+/**
+ * The actor of the scene token with this name
+ * @param {string} name - the token name
+ * @returns {Actor5e|undefined} the actor, if the token exists
+ */
+const tokenActor = name => sceneTokens().find(t => t.name == name)?.actor
+
+/**
+ * The weapons and spells Randal and the Skeleton both carry, as
+ * [item name, message when it's missing]
+ */
+const TEST_EQUIPMENT = [
+  ['Longsword', 'missing Longsword'],
+  ['Longbow', 'missing Longbow'],
+  ['Handaxe (CHA)', 'missing Handaxe (CHA)'],
+  ['Handaxe (No Prof)', 'missing Handaxe (No Prof) Not Proficient'],
+  ['Handaxe (None)', 'missing Handaxe (None) attribute set to none'],
+  ['Handaxe (Bonus ToHit)', 'missing Handaxe (Bonus ToHit) with +10 bonus'],
+  ['Handaxe (Flat)', 'missing Handaxe (Flat) with flat +5 bonus'],
+  ['Handaxe, No Damage Type', 'missing Handaxe, No Damage Type'],
+  ['Handaxe, +1', 'missing Handaxe, +1 with magical enchantment bonus'],
+  ['Handaxe, +5', 'missing Handaxe, +5 with magical flat bonus'],
+  ['Battleaxe +3', 'missing SRD Battleaxe +3 with details bonus'],
+  ['Fire Bolt', 'missing default Fire Bolt'],
+  ['Fire Bolt (CON)', 'missing Fire Bolt (CON)'],
+]
+
+/**
+ * Check an actor's six ability scores
+ * @param {Function} expect - Quench's expect
+ * @param {Actor5e} actor - the actor
+ * @param {number[]} scores - STR, DEX, CON, INT, WIS and CHA, in that order
+ */
+function expectAbilities(expect, actor, scores) {
+  const abilities = ['str', 'dex', 'con', 'int', 'wis', 'cha']
+  abilities.forEach((ability, i) => {
+    expect(actor.system.abilities[ability].value, ability).to.equal(scores[i])
+  })
+}
+
+/**
+ * Check that the actor has one of each TEST_EQUIPMENT item, and that
+ * Battleaxe +3 has no attack ability set
+ * @param {Function} expect - Quench's expect
+ * @param {Collection} items - the actor's items
+ */
+function expectTestEquipment(expect, items) {
+  for (const [name, message] of TEST_EQUIPMENT) {
+    expect(items.filter(i => i.name == name), message).to.have.lengthOf(1)
+  }
+  const battleaxeActivity = items.find(i => i.name == 'Battleaxe +3').system._source.activities.dnd5eactivity000
+  expect(battleaxeActivity.activation.type, 'Battleaxe +3 activation type').to.equal('action')
+  expect(battleaxeActivity.attack.ability, 'Battleaxe +3 ability of NULL').to.equal('')
+}
+
+/**
+ * One test per case, each checking getAttackBonus()
+ * @param {object} context - the Quench batch context
+ * @param {Collection} items - the actor's items
+ * @param {Array[]} cases - [test title, item name, expected bonus]
+ */
+function attackBonusTests({ it, expect }, items, cases) {
+  for (const [title, itemName, bonus] of cases) {
+    it(`should handle ${title}`, function () {
+      const weapon = items.find(i => i.name == itemName)
+      expect(getAttackBonus(weapon)).to.equal(bonus)
+    })
+  }
+}
+
+/**
+ * Check getDamageFormulaAndType()'s first damage part for an item
+ * @param {Function} expect - Quench's expect
+ * @param {Item5e} item - the weapon or spell
+ * @param {boolean} versatile - roll the versatile damage
+ * @param {string[]} expected - [formula, damage type, damage type label]
+ */
+function expectDamage(expect, item, versatile, [formula, type, label]) {
+  const [damage, types, labels] = getDamageFormulaAndType(item, versatile)
+  expect(damage[0]).to.equal(formula)
+  expect(types[0]).to.equal(type)
+  expect(labels[0]).to.equal(label)
+}
+
+/**
+ * One test per case, each checking getDamageFormulaAndType()
+ * @param {object} context - the Quench batch context
+ * @param {Collection} items - the actor's items
+ * @param {Array[]} cases - [test title, item name, versatile, formula, damage type, damage type label]
+ */
+function damageTests({ it, expect }, items, cases) {
+  for (const [title, itemName, versatile, ...expected] of cases) {
+    it(`should handle ${title}`, function () {
+      const weapon = items.find(i => i.name == itemName)
+      expectDamage(expect, weapon, versatile, expected)
+    })
+  }
+}
 
 /**
  * Register the Quench tests once Quench is ready
@@ -59,9 +159,7 @@ export function registerQuenchBatches(quench) {
       })
 
       describe('Randal setup', function () {
-        const randalToken = sceneTokens().find(t => t.name == 'Randal')
-        const randalActor = randalToken?.actor
-        const randalItems = randalActor?.items
+        const randalActor = tokenActor('Randal')
         it('should have one and only one Randal on the Canvas', function () {
           // one and only one Randal to make .find selection repeatable
           expect(sceneTokens().filter(t => t.name == 'Randal')).to.have.lengthOf(1)
@@ -74,37 +172,16 @@ export function registerQuenchBatches(quench) {
         })
         it('should have Abilities set to 18/14/15/9/13/11', function () {
           // level 4 ASI into STR
-          expect(randalActor.system.abilities.str.value).to.equal(18)
-          expect(randalActor.system.abilities.dex.value).to.equal(14)
-          expect(randalActor.system.abilities.con.value).to.equal(15)
-          expect(randalActor.system.abilities.int.value).to.equal(9)
-          expect(randalActor.system.abilities.wis.value).to.equal(13)
-          expect(randalActor.system.abilities.cha.value).to.equal(11)
+          expectAbilities(expect, randalActor, [18, 14, 15, 9, 13, 11])
         })
         it('should have all test equipment', function () {
-          expect(randalItems.filter(i => i.name == 'Longsword'), 'missing Longsword').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Longbow'), 'missing Longbow').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe (CHA)'), 'missing Handaxe (CHA)').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe (No Prof)'), 'missing Handaxe (No Prof) Not Proficient').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe (None)'), 'missing Handaxe (None) attribute set to none').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe (Bonus ToHit)'), 'missing Handaxe (Bonus ToHit) with +10 bonus').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe (Flat)'), 'missing Handaxe (Flat) with flat +5 bonus').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe, No Damage Type'), 'missing Handaxe, No Damage Type').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe, +1'), 'missing Handaxe, +1 with magical enchantment bonus').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Handaxe, +5'), 'missing Handaxe, +5 with magical flat bonus').to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Battleaxe +3'), 'missing SRD Battleaxe +3 with details bonus').to.have.lengthOf(1)
-          expect(randalItems.find(i => i.name == 'Battleaxe +3').system._source.activities.dnd5eactivity000.activation.type, 'Battleaxe +3 ability of NULL').to.equal('action')
-          expect(randalItems.find(i => i.name == 'Battleaxe +3').system._source.activities.dnd5eactivity000.attack.ability, 'Battleaxe +3 ability of NULL').to.equal('')
-          expect(randalItems.filter(i => i.name == 'Fire Bolt', 'missing default Fire Bolt')).to.have.lengthOf(1)
-          expect(randalItems.filter(i => i.name == 'Fire Bolt (CON)'), 'missing Fire Bolt (CON)').to.have.lengthOf(1)
+          expectTestEquipment(expect, randalActor.items)
         })
       })
 
       describe('Sefris setup', function () {
-        const sefrisToken = sceneTokens().find(t => t.name == 'Sefris')
-        const sefrisActor = sefrisToken?.actor
+        const sefrisActor = tokenActor('Sefris')
         it('should have one and only one Sefris on the Canvas', function () {
-          // one and only one Randal to make .find selection repeatable
           expect(sceneTokens().filter(t => t.name == 'Sefris')).to.have.lengthOf(1)
         })
         it('should have Sefris at level 5', function () {
@@ -114,61 +191,30 @@ export function registerQuenchBatches(quench) {
           expect(sefrisActor.items.filter(i => i.name == 'Eldritch Blast')).to.have.lengthOf(1)
         })
         it('should have Abilities set to 12/14/15/10/8/20', function () {
-          // level 4 ASI into STR
-          expect(sefrisActor.system.abilities.str.value).to.equal(12)
-          expect(sefrisActor.system.abilities.dex.value).to.equal(14)
-          expect(sefrisActor.system.abilities.con.value).to.equal(15)
-          expect(sefrisActor.system.abilities.int.value).to.equal(10)
-          expect(sefrisActor.system.abilities.wis.value).to.equal(8)
-          expect(sefrisActor.system.abilities.cha.value).to.equal(20)
+          expectAbilities(expect, sefrisActor, [12, 14, 15, 10, 8, 20])
         })
       })
 
       describe('Skeleton setup', function () {
-        const skeletonToken = sceneTokens().find(t => t.name == 'Skeleton')
-        const skeletonActor = skeletonToken?.actor
-        const skeletonItems = skeletonActor?.items
+        const skeletonActor = tokenActor('Skeleton')
         it('should have one and only one Skeleton on the Canvas', function () {
-          // one and only one Randal to make .find selection repeatable
           expect(sceneTokens().filter(t => t.name == 'Skeleton')).to.have.lengthOf(1)
         })
         it('should have Skeleton CR of 1/4', function () {
           expect(skeletonActor.system.details.cr).to.equal(0.25)
         })
         it('should have Abilities set to 10/14/15/6/8/5', function () {
-          // level 4 ASI into STR
-          expect(skeletonActor.system.abilities.str.value).to.equal(10)
-          expect(skeletonActor.system.abilities.dex.value).to.equal(14)
-          expect(skeletonActor.system.abilities.con.value).to.equal(15)
-          expect(skeletonActor.system.abilities.int.value).to.equal(6)
-          expect(skeletonActor.system.abilities.wis.value).to.equal(8)
-          expect(skeletonActor.system.abilities.cha.value).to.equal(5)
+          expectAbilities(expect, skeletonActor, [10, 14, 15, 6, 8, 5])
         })
         it('should have all test equipment', function () {
-          expect(skeletonItems.filter(i => i.name == 'Longsword'), 'missing Longsword').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Longbow'), 'missing Longbow').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe (CHA)'), 'missing Handaxe (CHA)').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe (No Prof)'), 'missing Handaxe (No Prof) Not Proficient').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe (None)'), 'missing Handaxe (None) attribute set to none').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe (Bonus ToHit)'), 'missing Handaxe (Bonus ToHit) with +10 bonus').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe (Flat)'), 'missing Handaxe (Flat) with flat +5 bonus').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe, No Damage Type'), 'missing Handaxe, No Damage Type').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe, +1'), 'missing Handaxe, +1 with magical enchantment bonus').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Handaxe, +5'), 'missing Handaxe, +5 with magical flat bonus').to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Battleaxe +3'), 'missing SRD Battleaxe +3 with details bonus').to.have.lengthOf(1)
-          expect(skeletonItems.find(i => i.name == 'Battleaxe +3').system._source.activities.dnd5eactivity000.activation.type, 'Battleaxe +3 ability of NULL').to.equal('action')
-          expect(skeletonItems.find(i => i.name == 'Battleaxe +3').system._source.activities.dnd5eactivity000.attack.ability, 'Battleaxe +3 ability of NULL').to.equal('')
-          expect(skeletonItems.filter(i => i.name == 'Fire Bolt', 'missing default Fire Bolt')).to.have.lengthOf(1)
-          expect(skeletonItems.filter(i => i.name == 'Fire Bolt (CON)'), 'missing Fire Bolt (CON)').to.have.lengthOf(1)
+          expectTestEquipment(expect, skeletonActor.items)
         })
       })
 
       describe('Archmage setup', function () {
-        const archmageToken = sceneTokens().find(t => t.name == 'Archmage')
-        const archmageActor = archmageToken?.actor
-        const archmageItems = archmageActor?.items
+        const archmageActor = tokenActor('Archmage')
         it('should have all test equipment', function () {
-          expect(archmageItems.filter(i => i.name == 'Fire Bolt'), 'missing Fire Bolt').to.have.lengthOf(1)
+          expect(archmageActor.items.filter(i => i.name == 'Fire Bolt'), 'missing Fire Bolt').to.have.lengthOf(1)
         })
       })
     },
@@ -180,59 +226,23 @@ export function registerQuenchBatches(quench) {
     (context) => {
       const { describe, it, expect } = context
 
-      const testToken = sceneTokens().find(t => t.name == 'Randal')
-      const testActor = testToken?.actor
-      const testItems = testActor?.items
+      const testItems = tokenActor('Randal')?.items
 
       describe('Player Attack Bonus', function () {
-        it('should handle default prof (str for melee)', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword')
-          expect(getAttackBonus(weapon)).to.equal(7)
-        })
-        it('should handle default prof (dex for ranged)', function () {
-          const weapon = testItems.find(i => i.name == 'Longbow')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
-        it('should handle default spell prof (int)', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt')
-          expect(getAttackBonus(weapon)).to.equal(2)
-        })
-        it('should handle manually set weapon prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (CHA)')
-          expect(getAttackBonus(weapon)).to.equal(3)
-        })
-        it('should handle manually set spell prof', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt (CON)')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
-        it('should handle not prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (No Prof)')
-          expect(getAttackBonus(weapon)).to.equal(4)
-        })
-        it('should handle "none" prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (None)')
-          expect(getAttackBonus(weapon)).to.equal(3)
-        })
-        it('should handle to hit bonus', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (Bonus ToHit)')
-          expect(getAttackBonus(weapon)).to.equal(17)
-        })
-        it('should handle a flat to hit bonus', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (Flat)')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
-        it('should handle magic bonus in details', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3')
-          expect(getAttackBonus(weapon)).to.equal(10)
-        })
-        it('should handle magical enhancement bonuses', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +1')
-          expect(getAttackBonus(weapon)).to.equal(8)
-        })
-        it('should handle magical enhancement flat attack modified', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +5')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
+        attackBonusTests(context, testItems, [
+          ['default prof (str for melee)', 'Longsword', 7],
+          ['default prof (dex for ranged)', 'Longbow', 5],
+          ['default spell prof (int)', 'Fire Bolt', 2],
+          ['manually set weapon prof', 'Handaxe (CHA)', 3],
+          ['manually set spell prof', 'Fire Bolt (CON)', 5],
+          ['not prof', 'Handaxe (No Prof)', 4],
+          ['"none" prof', 'Handaxe (None)', 3],
+          ['to hit bonus', 'Handaxe (Bonus ToHit)', 17],
+          ['a flat to hit bonus', 'Handaxe (Flat)', 5],
+          ['magic bonus in details', 'Battleaxe +3', 10],
+          ['magical enhancement bonuses', 'Handaxe, +1', 8],
+          ['magical enhancement flat attack modified', 'Handaxe, +5', 5],
+        ])
       })
 
       describe('Player getAttackData', function () {
@@ -282,84 +292,24 @@ export function registerQuenchBatches(quench) {
       })
 
       describe('Player Damage Roll', function () {
-        let damage, type, label
-        it('should handle default melee @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8 + 4')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle versatile melee @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword');
-          [damage, type, label] = getDamageFormulaAndType(weapon, true)
-          damage[0].should.equal('1d10 + 4')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle default ranged @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longbow');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8 + 2')
-          type[0].should.equal('Piercing')
-          label[0].should.equal('piercing')
-        })
-        it('should handle cantrip spell casting with scaling', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('2d10')
-          type[0].should.equal('Fire')
-          label[0].should.equal('fire')
-        })
+        damageTests(context, testItems, [
+          ['default melee @mod', 'Longsword', false, '1d8 + 4', 'Slashing', 'slashing'],
+          ['versatile melee @mod', 'Longsword', true, '1d10 + 4', 'Slashing', 'slashing'],
+          ['default ranged @mod', 'Longbow', false, '1d8 + 2', 'Piercing', 'piercing'],
+          ['cantrip spell casting with scaling', 'Fire Bolt', false, '2d10', 'Fire', 'fire'],
+        ])
         it('should handle Eldritch Blast scaling', function () {
-          const eldritch_blast = sceneTokens().find(t => t.name == 'Sefris').actor.items.find(i => i.name == 'Eldritch Blast');
-          [damage, type, label] = getDamageFormulaAndType(eldritch_blast, false)
-          damage[0].should.equal('1d10')
-          type[0].should.equal('Force')
-          label[0].should.equal('force')
+          const eldritchBlast = tokenActor('Sefris').items.find(i => i.name == 'Eldritch Blast')
+          expectDamage(expect, eldritchBlast, false, ['1d10', 'Force', 'force'])
         })
-        it('should handle manually set weapon ability (CHA)', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (CHA)');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magic bonus in details', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8 + 7')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magic bonus in details, versatile', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3');
-          [damage, type, label] = getDamageFormulaAndType(weapon, true)
-          damage[0].should.equal('1d10 + 7')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magical enhancement bonuses', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +1');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6 + 5')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magical enhancement flat attack modified', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +5');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6 + 4')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle damage without a damage type', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, No Damage Type');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6 + 4')
-          type[0].should.equal('')
-          label[0].should.equal('')
-        })
+        damageTests(context, testItems, [
+          ['manually set weapon ability (CHA)', 'Handaxe (CHA)', false, '1d6', 'Slashing', 'slashing'],
+          ['magic bonus in details', 'Battleaxe +3', false, '1d8 + 7', 'Slashing', 'slashing'],
+          ['magic bonus in details, versatile', 'Battleaxe +3', true, '1d10 + 7', 'Slashing', 'slashing'],
+          ['magical enhancement bonuses', 'Handaxe, +1', false, '1d6 + 5', 'Slashing', 'slashing'],
+          ['magical enhancement flat attack modified', 'Handaxe, +5', false, '1d6 + 4', 'Slashing', 'slashing'],
+          ['damage without a damage type', 'Handaxe, No Damage Type', false, '1d6 + 4', '', ''],
+        ])
       })
     },
     { displayName: 'MAT: Player Character Checks' },
@@ -370,139 +320,46 @@ export function registerQuenchBatches(quench) {
     (context) => {
       const { describe, it, expect } = context
 
-      const testToken = sceneTokens().find(t => t.name == 'Skeleton')
-      const testActor = testToken?.actor
-      const testItems = testActor?.items
+      const testItems = tokenActor('Skeleton')?.items
 
       describe('NPC Attack Bonus', function () {
-        it('should handle default prof (str for melee)', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword')
-          expect(getAttackBonus(weapon)).to.equal(2)
-        })
-        it('should handle default prof (dex for ranged)', function () {
-          const weapon = testItems.find(i => i.name == 'Longbow')
-          expect(getAttackBonus(weapon)).to.equal(4)
-        })
-        it('should handle default spell prof (int)', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt')
-          expect(getAttackBonus(weapon)).to.equal(0)
-        })
-        it('should handle manually set weapon prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (CHA)')
-          expect(getAttackBonus(weapon)).to.equal(-1)
-        })
-        it('should handle manually set spell prof', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt (CON)')
-          expect(getAttackBonus(weapon)).to.equal(4)
-        })
-        it('should handle not prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (No Prof)')
-          expect(getAttackBonus(weapon)).to.equal(0)
-        })
-        it('should handle "none" prof', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (None)')
-          expect(getAttackBonus(weapon)).to.equal(2)
-        })
-        it('should handle to hit bonus', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (Bonus ToHit)')
-          expect(getAttackBonus(weapon)).to.equal(12)
-        })
-        it('should handle a flat to hit bonus', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (Flat)')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
-        it('should handle magic bonus in details', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
-        it('should handle magical enhancement bonuses', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +1')
-          expect(getAttackBonus(weapon)).to.equal(3)
-        })
-        it('should handle magical enhancement flat attack modified', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +5')
-          expect(getAttackBonus(weapon)).to.equal(5)
-        })
+        attackBonusTests(context, testItems, [
+          ['default prof (str for melee)', 'Longsword', 2],
+          ['default prof (dex for ranged)', 'Longbow', 4],
+          ['default spell prof (int)', 'Fire Bolt', 0],
+          ['manually set weapon prof', 'Handaxe (CHA)', -1],
+          ['manually set spell prof', 'Fire Bolt (CON)', 4],
+          ['not prof', 'Handaxe (No Prof)', 0],
+          ['"none" prof', 'Handaxe (None)', 2],
+          ['to hit bonus', 'Handaxe (Bonus ToHit)', 12],
+          ['a flat to hit bonus', 'Handaxe (Flat)', 5],
+          ['magic bonus in details', 'Battleaxe +3', 5],
+          ['magical enhancement bonuses', 'Handaxe, +1', 3],
+          ['magical enhancement flat attack modified', 'Handaxe, +5', 5],
+        ])
       })
 
       describe('NPC Damage Roll', function () {
-        let damage, type, label
-        it('should handle default melee @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle versatile melee @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longsword');
-          [damage, type, label] = getDamageFormulaAndType(weapon, true)
-          damage[0].should.equal('1d10')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle default ranged @mod', function () {
-          const weapon = testItems.find(i => i.name == 'Longbow');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8 + 2')
-          type[0].should.equal('Piercing')
-          label[0].should.equal('piercing')
-        })
+        damageTests(context, testItems, [
+          ['default melee @mod', 'Longsword', false, '1d8', 'Slashing', 'slashing'],
+          ['versatile melee @mod', 'Longsword', true, '1d10', 'Slashing', 'slashing'],
+          ['default ranged @mod', 'Longbow', false, '1d8 + 2', 'Piercing', 'piercing'],
+        ])
         it('should handle cantrip spell casting with scaling', function () {
-          const weapon = testItems.find(i => i.name == 'Fire Bolt');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d10')
-          type[0].should.equal('Fire')
-          label[0].should.equal('fire')
+          const fireBolt = testItems.find(i => i.name == 'Fire Bolt')
+          expectDamage(expect, fireBolt, false, ['1d10', 'Fire', 'fire'])
 
-          const fire_bolt_scaling = sceneTokens().find(t => t.name == 'Archmage').actor.items.find(i => i.name == 'Fire Bolt');
-          [damage, type, label] = getDamageFormulaAndType(fire_bolt_scaling, false)
-          damage[0].should.equal('4d10')
-          type[0].should.equal('Fire')
-          label[0].should.equal('fire')
+          const archmageFireBolt = tokenActor('Archmage').items.find(i => i.name == 'Fire Bolt')
+          expectDamage(expect, archmageFireBolt, false, ['4d10', 'Fire', 'fire'])
         })
-        it('should handle manually set weapon ability (CHA)', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe (CHA)');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6 - 3')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magic bonus in details', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d8 + 3')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magic bonus in details, versatile', function () {
-          const weapon = testItems.find(i => i.name == 'Battleaxe +3');
-          [damage, type, label] = getDamageFormulaAndType(weapon, true)
-          damage[0].should.equal('1d10 + 3')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magical enhancement bonuses', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +1');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6 + 1')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle magical enhancement flat attack modified', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, +5');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6')
-          type[0].should.equal('Slashing')
-          label[0].should.equal('slashing')
-        })
-        it('should handle damage without a damage type', function () {
-          const weapon = testItems.find(i => i.name == 'Handaxe, No Damage Type');
-          [damage, type, label] = getDamageFormulaAndType(weapon, false)
-          damage[0].should.equal('1d6')
-          type[0].should.equal('')
-          label[0].should.equal('')
-        })
+        damageTests(context, testItems, [
+          ['manually set weapon ability (CHA)', 'Handaxe (CHA)', false, '1d6 - 3', 'Slashing', 'slashing'],
+          ['magic bonus in details', 'Battleaxe +3', false, '1d8 + 3', 'Slashing', 'slashing'],
+          ['magic bonus in details, versatile', 'Battleaxe +3', true, '1d10 + 3', 'Slashing', 'slashing'],
+          ['magical enhancement bonuses', 'Handaxe, +1', false, '1d6 + 1', 'Slashing', 'slashing'],
+          ['magical enhancement flat attack modified', 'Handaxe, +5', false, '1d6', 'Slashing', 'slashing'],
+          ['damage without a damage type', 'Handaxe, No Damage Type', false, '1d6', '', ''],
+        ])
       })
 
       describe('NPC getAttackData', function () {
@@ -594,6 +451,16 @@ export function registerQuenchBatches(quench) {
           expect(simplifyFormula('1d6 + 4 + 1d4 + -3'), 'simplify + 4 + 1d4 + -3').to.equal('1d6 + 1d4 + 1')
           expect(simplifyFormula('2 + 1d6 + (2 + -3)'), 'simplify with brackets').to.equal('1d6 + 1')
           expect(simplifyFormula('2[ice] + 1d4[fire] + 1d6[ice]'), 'simplify with flavor').to.equal('1d4[fire] + 1d6[ice] + 2[ice]')
+        })
+      })
+
+      describe('Average Damage', function () {
+        it('should apply signs and brackets between terms', function () {
+          expect(getAverageDamage(['1d8 + 2']), '1d8 + 2').to.equal(7)
+          expect(getAverageDamage(['1d8 - 1']), '1d8 - 1').to.equal(4)
+          expect(getAverageDamage(['2d6', '1d4']), 'two formulas').to.equal(10)
+          expect(getAverageDamage(['(1d4 + 2) * 2']), 'brackets').to.equal(9)
+          expect(getAverageDamage(['1d6[fire] + 3[fire]']), 'flavor').to.equal(7)
         })
       })
     },

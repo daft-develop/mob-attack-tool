@@ -1,0 +1,598 @@
+dnd5e 6.1.2
+
+## Aboleth [5ac244a0]
+  Tentacle (12): 3 ✓
+  Tail (16): 1
+
+## Adult Black Dragon [32a4f828]
+  Bite (22): 1 ✓
+  Claw (13): 2 ✓
+  Tail (15): 1
+
+## Adult Blue Dragon [c8cf8a71]
+  Bite (24): 1 ✓
+  Claw (14): 2 ✓
+  Tail (16): 1
+
+## Adult Brass Dragon [c762fa04]
+  Bite (17): 1 ✓
+  Claw (13): 2 ✓
+  Tail (15): 1
+
+## Adult Bronze Dragon [4c15db94]
+  Bite (18): 1 ✓
+  Claw (14): 2 ✓
+  Tail (16): 1
+
+## Adult Copper Dragon [05ac2741]
+  Bite (17): 1 ✓
+  Claw (13): 2 ✓
+  Tail (15): 1
+
+## Adult Gold Dragon [1275c8c2]
+  Bite (19): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Adult Green Dragon [a8461371]
+  Bite (24): 1 ✓
+  Claw (13): 2 ✓
+  Tail (15): 1
+
+## Adult Red Dragon [79e6c33c]
+  Bite (26): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Adult Silver Dragon [ae4398af]
+  Bite (19): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Adult White Dragon [72bd1eac]
+  Bite (22): 1 ✓
+  Claw (13): 2 ✓
+  Tail (15): 1
+
+## Air Elemental [c9fa5063]
+  Slam (14): 2 ✓
+
+## Ancient Black Dragon [a701e3f6]
+  Bite (28): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Ancient Blue Dragon [fea25654]
+  Bite (31): 1 ✓
+  Claw (16): 2 ✓
+  Tail (18): 1
+
+## Ancient Brass Dragon [c626910c]
+  Bite (19): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Ancient Bronze Dragon [6d95f941]
+  Bite (20): 1 ✓
+  Claw (16): 2 ✓
+  Tail (18): 1
+
+## Ancient Copper Dragon [7070eecf]
+  Bite (19): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Ancient Gold Dragon [2faf76a1]
+  Bite (21): 1 ✓
+  Claw (17): 2 ✓
+  Tail (19): 1
+
+## Ancient Green Dragon [2007d78c]
+  Bite (30): 1 ✓
+  Claw (22): 2 ✓
+  Tail (17): 1
+
+## Ancient Red Dragon [18c2bfbd]
+  Bite (35): 1 ✓
+  Claw (17): 2 ✓
+  Tail (19): 1
+
+## Ancient Silver Dragon [8bf9d6fa]
+  Bite (21): 1 ✓
+  Claw (17): 2 ✓
+  Tail (19): 1
+
+## Ancient White Dragon [ce359903]
+  Bite (28): 1 ✓
+  Claw (15): 2 ✓
+  Tail (17): 1
+
+## Androsphinx [668971df]
+  Claw (17): 2 ✓
+
+## Animated Armor [1fcd1387]
+  Slam (6): 2 ✓
+
+## Ape [7b865dc7]
+  Fist (7): 2 ✓
+  Rock (7): 1
+
+## Assassin [5a7aa639]
+  Shortsword (7): 2 ✓
+  Light Crossbow (8): 1
+
+## Balor [783127ba]
+  Longsword (35): 1 ✓
+  Longsword (Versatile) (38): 1
+  Whip (26): 1 ✓
+
+## Bandit Captain [cbc0d1ce]
+  Scimitar (7): 2 ✓
+  Dagger (6): 1 ✓
+
+## Barbed Devil [b9d4e81d]
+  Claw (7): 2 ✓
+  Tail (10): 1 ✓
+  Hurl Flame (11): 2
+
+## Bearded Devil [fe1aee4f]
+  Beard (8): 1 ✓
+  Glaive (9): 1 ✓
+
+## Behir [16e076a9]
+  Bite (23): 1 ✓
+  Constrict (34): 1 ✓
+
+## Black Bear [f048f90b]
+  Bite (6): 1 ✓
+  Claws (7): 1 ✓
+
+## Bone Devil [645ae91f]
+  Claw (9): 2 ✓
+  Sting (31): 1 ✓
+
+## Brown Bear [5da9062a]
+  Bite (9): 1 ✓
+  Claws (11): 1 ✓
+
+## Centaur [a3f5b468]
+  Pike (10): 1 ✓
+  Hooves (11): 1 ✓
+  Longbow (7): 2
+
+## Chain Devil [29b0e919]
+  Chain (11): 2 ✓
+
+## Chimera [ca00e25e]
+  Bite (11): 1 ✓
+  Claws (11): 1 ✓
+  Horns (11): 1 ✓
+
+## Chuul [6331aacc]
+  Pincer (11): 2 ✓
+
+## Clay Golem [8695ce2a]
+  Slam (16): 2 ✓
+
+## Cloaker [ff20bfde]
+  Bite (10): 1 ✓
+  Tail (8): 1 ✓
+
+## Cloud Giant [35f47485]
+  Morningstar (22): 2 ✓
+  Rock (30): 1
+
+## Cult Fanatic [0f95e736]
+  Dagger (5): 2 ✓
+
+## Death Dog [26604b95]
+  Bite (6): 2 ✓
+
+## Deva [acaa3b79]
+  Mace (26): 2 ✓
+
+## Djinni [628fc791]
+  Scimitar (16): 3 ✓
+
+## Doppelganger [83a0f026]
+  Slam (8): 2 ✓
+
+## Dragon Turtle [2e16d0b2]
+  Bite (27): 1 ✓
+  Claw (16): 2 ✓
+  Tail (27): 1
+
+## Dretch [e8b28a6f]
+  Bite (4): 1 ✓
+  Claws (5): 1 ✓
+
+## Drider [5cf9153f]
+  Bite (12): 1
+  Longsword (8): 3
+  Longsword (Versatile) (9): 3
+  Longbow (12): 3 ✓
+
+## Earth Elemental [0bd987e0]
+  Slam (14): 2 ✓
+
+## Efreeti [64617524]
+  Scimitar (20): 2
+  Hurl Flame (21): 2 ✓
+
+## Erinyes [d3f4a670]
+  Longsword (22): 3 ✓
+  Longsword (Versatile) (23): 3
+  Longbow (21): 3
+
+## Ettercap [1f355639]
+  Bite (11): 1 ✓
+  Claws (7): 1 ✓
+
+## Ettin [3795e1a4]
+  Battleaxe (14): 1 ✓
+  Battleaxe (Versatile) (16): 1
+  Morningstar (14): 1 ✓
+
+## Fire Elemental [f985c0da]
+  Touch (10): 2 ✓
+
+## Fire Giant [e787f25e]
+  Greatsword (28): 2 ✓
+  Rock (29): 1
+
+## Flesh Golem [688acc3e]
+  Slam (13): 2 ✓
+
+## Frost Giant [03bc7c62]
+  Rock (28): 1
+  Greataxe (26): 2 ✓
+
+## Gargoyle [1fc7afe1]
+  Bite (6): 1 ✓
+  Claws (6): 1 ✓
+
+## Giant Ape [13319da5]
+  Fist (23): 2 ✓
+  Rock (31): 1
+
+## Giant Badger [9dfc4b81]
+  Bite (5): 1 ✓
+  Claws (6): 1 ✓
+
+## Giant Crocodile [1ba841b0]
+  Bite (22): 1 ✓
+  Tail (14): 1 ✓
+
+## Giant Eagle [3d4791f9]
+  Beak (7): 1 ✓
+  Talons (10): 1 ✓
+
+## Giant Scorpion [a345c9c3]
+  Claw (7): 2 ✓
+  Sting (8): 1 ✓
+
+## Giant Vulture [91d99b3c]
+  Beak (7): 1 ✓
+  Talons (9): 1 ✓
+
+## Gibbering Mouther [6d1cecef]
+  Bites (18): 1 ✓
+
+## Glabrezu [b5a2efe9]
+  Pincer (16): 2 ✓
+  Fist (7): 2 ✓
+
+## Gladiator [846e333a]
+  Spear (11): 3 ✓
+  Spear (Versatile) (13): 3
+  Shield Bash (9): 3
+
+## Grick [32a877ea]
+  Tentacles (9): 1 ✓
+  Beak (6): 1
+
+## Griffon [872c5d9c]
+  Beak (9): 1 ✓
+  Claws (11): 1 ✓
+
+## Gynosphinx [2d2c16d5]
+  Claw (13): 2 ✓
+
+## Half-Red Dragon Veteran [039aa318]
+  Longsword (8): 2 ✓
+  Longsword (Versatile) (9): 2
+  Shortsword (7): 1 ✓
+  Heavy Crossbow (7): 1
+
+## Harpy [224912a0]
+  Claws (6): 1 ✓
+  Club (4): 1 ✓
+
+## Hezrou [4b6c6075]
+  Bite (15): 1 ✓
+  Claws (11): 2 ✓
+
+## Hill Giant [7a409d0f]
+  Greatclub (19): 2 ✓
+  Rock (22): 1
+
+## Hippogriff [e06d1489]
+  Beak (9): 1 ✓
+  Claws (10): 1 ✓
+
+## Horned Devil [a04a0fe6]
+  Fork (15): 2
+  Tail (11): 1
+  Hurl Flame (17): 3 ✓
+
+## Hydra [cacc9a37]
+  Bite (11): 1 ✓
+
+## Ice Devil [46ac878e]
+  Bite (23): 1 ✓
+  Tail (23): 1 ✓
+  Claws (21): 1 ✓
+
+## Invisible Stalker [4315bc68]
+  Slam (10): 2 ✓
+
+## Iron Golem [acae3896]
+  Slam (21): 2
+  Sword (24): 2 ✓
+
+## Knight [614cd5d1]
+  Greatsword (10): 2 ✓
+  Heavy Crossbow (6): 1
+
+## Kraken [81037e4a]
+  Bite (24): 1
+  Tentacle (21): 3 ✓
+
+## Lamia [e8d00ef7]
+  Claws (14): 1 ✓
+  Dagger (6): 1 ✓
+
+## Lizardfolk [d7e18449]
+  Bite (6): 1 ✓
+  Heavy Club (6): 1 ✓
+  Javelin (6): 1
+  Spiked Shield (6): 1
+
+## Manticore [e8860f0d]
+  Bite (8): 1 ✓
+  Claw (7): 2 ✓
+  Tail Spike (8): 1
+
+## Marilith [30920a97]
+  Longsword (13): 6 ✓
+  Tail (15): 1 ✓
+
+## Medusa [8aea21c9]
+  Snake Hair (19): 1 ✓
+  Shortsword (6): 2 ✓
+  Longbow (14): 2
+
+## Merrow [9d654092]
+  Bite (9): 1 ✓
+  Claws (9): 1
+  Harpoon (11): 1 ✓
+
+## Mummy [6da6b32c]
+  Rotting Fist (21): 1 ✓
+
+## Mummy Lord [1f812e4b]
+  Rotting Fist (36): 1 ✓
+
+## Nalfeshnee [23ca9394]
+  Bite (33): 1 ✓
+  Claw (16): 2 ✓
+
+## Oni [562dc0ed]
+  Glaive (15): 2 ✓
+  Claw (Oni Form Only) (9): 2
+
+## Otyugh [72a07948]
+  Bite (12): 1 ✓
+  Tentacle (12): 2 ✓
+
+## Owlbear [9d6533b3]
+  Beak (11): 1 ✓
+  Claws (14): 1 ✓
+
+## Pit Fiend [d9334f8a]
+  Bite (22): 1 ✓
+  Claw (17): 1 ✓
+  Mace (36): 1 ✓
+  Tail (25): 1 ✓
+
+## Planetar [93e96442]
+  Greatsword (44): 2 ✓
+
+## Polar Bear [22fc3606]
+  Bite (10): 1 ✓
+  Claws (12): 1 ✓
+
+## Purple Worm [46f1fa3c]
+  Bite (23): 1 ✓
+  Tail Stinger (20): 1 ✓
+
+## Rakshasa [90d42b54]
+  Claw (9): 2 ✓
+
+## Roc [86421799]
+  Beak (27): 1 ✓
+  Talons (23): 1 ✓
+
+## Roper [6e18ddbe]
+  Bite (22): 1 ✓
+
+## Sahuagin [727de960]
+  Spear (5): 1 ✓
+  Spear (Versatile) (6): 1
+  Bite (4): 1 ✓
+  Claws (4): 1
+
+## Salamander [98a0a531]
+  Tail (18): 1 ✓
+  Spear (15): 1 ✓
+  Spear (Versatile) (17): 1
+
+## Scout [1d51b12a]
+  Shortsword (6): 2
+  Longbow (7): 2 ✓
+
+## Shambling Mound [5d4e8c9b]
+  Slam (13): 2 ✓
+
+## Shield Guardian [74ff3fb2]
+  Fist (11): 2 ✓
+
+## Solar [c1a3d5ef]
+  Greatsword (49): 2 ✓
+  Slaying Longbow (42): 1
+
+## Spy [3fb0b85c]
+  Shortsword (6): 2 ✓
+  Hand Crossbow (6): 1
+
+## Stone Giant [58a94129]
+  Greatclub (20): 2 ✓
+  Rock (28): 1
+
+## Stone Golem [3ec4c770]
+  Slam (20): 2 ✓
+
+## Storm Giant [3dfa02d1]
+  Greatsword (30): 2 ✓
+  Rock (35): 1
+
+## Tarrasque [f75fda78]
+  Bite (36): 1 ✓
+  Claw (28): 2 ✓
+  Horns (32): 1 ✓
+  Tail (24): 1 ✓
+
+## Thug [292fc228]
+  Heavy Crossbow (6): 1
+  Mace (6): 2 ✓
+
+## Treant [b9840254]
+  Rock (28): 1
+  Slam (17): 2 ✓
+
+## Troll [00f01b2f]
+  Bite (8): 1 ✓
+  Claw (11): 2 ✓
+
+## Tyrannosaurus Rex [325df49e]
+  Bite (33): 1 ✓
+  Tail (21): 1 ✓
+
+## Unicorn [82701b9e]
+  Hooves (11): 1 ✓
+  Horn (9): 1 ✓
+
+## Vampire [cc40b87e]
+  Unarmed Strike (Vampire Form Only) (9): 1 ✓
+  Bite (Bat or Vampire Form Only) (18): 1 ✓
+
+## Vampire Spawn [cc40b87e]
+  Bite (14): 1 ✓
+  Claws (8): 1 ✓
+
+## Veteran [493673fd]
+  Longsword (8): 2 ✓
+  Longsword (Versatile) (9): 2
+  Shortsword (7): 1 ✓
+  Heavy Crossbow (7): 1
+
+## Violet Fungus [1dd9dd39]
+  Rotting Touch (5): 1 ✓
+
+## Vrock [6533ce19]
+  Beak (10): 1 ✓
+  Talons (14): 1 ✓
+
+## Water Elemental [965d1041]
+  Slam (13): 2 ✓
+
+## Werebear [984a76ec]
+  Bite (Bear or Hybrid Form Only) (15): 1
+  Claw (Bear or Hybrid Form Only) (13): 2 ✓
+  Greataxe (Humanoid or Hybrid Form Only) (11): 2
+
+## Wereboar [6bd06d3f]
+  Tusks (Boar or Hybrid Form Only) (10): 1 ✓
+  Maul (Humanoid or Hybrid Form Only) (10): 1 ✓
+
+## Wererat [3e84526a]
+  Bite (Rat or Hybrid Form Only) (5): 1
+  Hand Crossbow (Humanoid or Hybrid Form Only) (6): 2 ✓
+  Shortsword (Humanoid or Hybrid Form Only) (6): 2
+
+## Weretiger [b5e01086]
+  Bite (Tiger or Hybrid Form Only) (9): 1
+  Claw (Tiger or Hybrid Form Only) (8): 2 ✓
+  Scimitar (Humanoid or Hybrid Form Only) (7): 2
+  Longbow (Humanoid or Hybrid Form Only) (7): 2
+
+## Werewolf [d85720c0]
+  Bite (Wolf or Hybrid Form Only) (7): 1 ✓
+  Spear (Humanoid Form Only) (6): 1
+  Spear (Humanoid Form Only) (Versatile) (7): 1
+  Claws (Hybrid Form Only) (7): 1 ✓
+
+## Wight [f7c85eb7]
+  Longbow (7): 2
+  Longsword (7): 2 ✓
+  Longsword (Versatile) (8): 2
+  Life Drain (6): 1
+
+## Wyvern [97f31b25]
+  Bite (11): 1
+  Claws (13): 1 ✓
+  Stinger (11): 1 ✓
+
+## Xorn [7c259101]
+  Bite (14): 1 ✓
+  Claw (7): 3 ✓
+
+## Young Black Dragon [64458324]
+  Claw (11): 2 ✓
+  Bite (20): 1 ✓
+
+## Young Blue Dragon [bf8c8128]
+  Bite (22): 1 ✓
+  Claw (12): 2 ✓
+
+## Young Brass Dragon [ea375e64]
+  Bite (15): 1 ✓
+  Claw (11): 2 ✓
+
+## Young Bronze Dragon [badc400a]
+  Bite (16): 1 ✓
+  Claw (12): 2 ✓
+
+## Young Copper Dragon [95c4e0f7]
+  Bite (15): 1 ✓
+  Claw (11): 2 ✓
+
+## Young Gold Dragon [5001b55e]
+  Bite (17): 1 ✓
+  Claw (13): 2 ✓
+
+## Young Green Dragon [146834cb]
+  Bite (22): 1 ✓
+  Claw (11): 2 ✓
+
+## Young Red Dragon [20570cc7]
+  Bite (21): 1 ✓
+  Claw (13): 2 ✓
+
+## Young Silver Dragon [3dc2b33f]
+  Bite (17): 1 ✓
+  Claw (13): 2 ✓
+
+## Young White Dragon [e8a93bfa]
+  Bite (20): 1 ✓
+  Claw (11): 2 ✓

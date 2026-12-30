@@ -27,6 +27,18 @@ export async function joinWorld(page, userName, password) {
 }
 
 /**
+ * Delete every document of the given world collections, e.g. chat messages and combats
+ * the copied world carries over from manual testing
+ * @param {import('@playwright/test').Page} page - a GM page
+ * @param {string[]} documentNames - document names, e.g. ['ChatMessage', 'Combat']
+ */
+export async function clearDocuments(page, documentNames) {
+  await page.evaluate(async (names) => {
+    for (const name of names) await CONFIG[name].documentClass.deleteDocuments([], { deleteAll: true })
+  }, documentNames)
+}
+
+/**
  * Turn modules on or off in the test world (a throwaway copy), reloading
  * the page when anything changed. Modules that aren't installed are skipped.
  * Turning a module on also turns on the modules it requires, as Foundry's
@@ -58,6 +70,10 @@ export async function ensureModules(page, modules) {
     return changed
   }, modules)
   if (changed) {
+    // dnd5e 6.0.x builds a damage card's target list when the card scrolls into view, which
+    // the reload can do before an unlinked target token's actor is ready, and throws (fixed
+    // in dnd5e 6.1.1). No test reads messages from before a reload, so drop them
+    await clearDocuments(page, ['ChatMessage'])
     await page.reload()
     await waitForReady(page)
   }
@@ -100,6 +116,8 @@ export const test = base.extend({
       pageErrors.push(`GM: ${error.message}`)
     })
     await joinWorld(page, settings.gmUser, settings.gmPassword)
+    // start from an empty chat log and no combats, whatever the copied world holds
+    await clearDocuments(page, ['ChatMessage', 'Combat'])
     await ensureModules(page, { quench: true })
     await use(page)
     await context.close()

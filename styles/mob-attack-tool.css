@@ -79,7 +79,7 @@
 
 .mat-monster-label {
 	display: grid;
-	grid-template-columns: 40px 36px 240px;
+	grid-template-columns: 55px 36px 240px;
 	column-gap: 5px;
 }
 
@@ -130,7 +130,7 @@ input[type="number"].numTable {
 
 .mat-weapon-label {
 	display: grid;
-	grid-template-columns: 9% 6% 76% 9%;
+	grid-template-columns: calc(9% + 5px) 6% calc(76% - 5px) 9%;
 	column-gap: 5px;
 }
 
@@ -146,13 +146,13 @@ input[type="number"].numTable {
 
 .mat-num-group {
 	display: grid;
-	grid-template-columns: 30px 14px;
+	grid-template-columns: 35px 14px;
 	column-gap: 1px;
 }
 
 .mat-num-group-monster {
 	display: grid;
-	grid-template-columns: 25px 14px;
+	grid-template-columns: 40px 14px;
 	column-gap: 1px;
 }
 
