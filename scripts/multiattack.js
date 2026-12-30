@@ -1,6 +1,7 @@
 import { getActivityFromItem, isMobAttackItem } from './core/attack.js'
 import { getAverageDamage, getScalingFactor } from './core/damage.js'
 import { flattenEnrichedHTML } from './foundry/text.js'
+import { getClassLevel } from './system/dnd5e.js'
 
 /**
  * Plain-text description of an actor's Multiattack or Extra Attack item,
@@ -300,26 +301,39 @@ export function getMultiattackFromActor(weaponData, desc, parsed) {
   // Extra Attack works with the Attack action, and casting a spell is another action (SRD 5.1
   // and 5.2), so spells keep their count; features that swap an attack for a cantrip aren't read
   else if (weaponData.type !== 'spell') {
-    // for actors with the Extra Attack item
-    if (actorData.items.getName('Extra Attack') !== undefined) {
-      multiattack = [2, false]
-    }
-    // for fighters
-    else if (actorData.items.getName('Extra Attack (Fighter)') !== undefined) {
-      let actorLevel = actorData.system.details.level
-      if (actorLevel < 11) {
-        multiattack = [2, false]
-      }
-      else if (actorLevel < 20) {
-        multiattack = [3, false]
-      }
-      // level 20 and above, e.g. with epic levels
-      else if (actorLevel >= 20) {
-        multiattack = [4, false]
-      }
-    }
+    const extraAttacks = getExtraAttackCount(actorData, desc)
+    if (extraAttacks !== undefined) multiattack = [extraAttacks, false]
   }
   return multiattack
+}
+
+/**
+ * Number of attacks an actor makes with the Attack action from its Extra Attack features
+ * SRD 5.2 fighters get Two Extra Attacks (level 11) and Three Extra Attacks (level 20) next
+ * to Extra Attack. The SRD 5.1 fighter's Extra Attack says the number of attacks increases
+ * at levels 11 and 20, which is counted from the actor's fighter levels.
+ * @param {Actor5e} actor - the actor
+ * @param {string} desc - the actor's flattenMultiExtraDesc: its Extra Attack description
+ * @returns {number|undefined} the number of attacks, or undefined with no Extra Attack feature
+ */
+function getExtraAttackCount(actor, desc) {
+  const items = actor.items.contents
+  if (items.some(i => i.name === 'Three Extra Attacks')) return 4
+  if (items.some(i => i.name === 'Two Extra Attacks')) return 3
+
+  const extraAttack = items.find(i => i.name.startsWith('Extra Attack'))
+  if (!extraAttack) return undefined
+  const text = (desc ?? '').toLowerCase()
+  if (text.includes('attack four times')) return 4
+  if (text.includes('attack three times')) return 3
+  // homebrew names such as 'Extra Attack (Fighter)'; dnd5e's fighter features don't name the class
+  if (/fighter/i.test(extraAttack.name) || text.includes('number of attacks increases')) {
+    // the SRD counts levels in the fighter class
+    const level = getClassLevel(actor, 'fighter')
+    if (level >= 20) return 4
+    if (level >= 11) return 3
+  }
+  return 2
 }
 
 /**

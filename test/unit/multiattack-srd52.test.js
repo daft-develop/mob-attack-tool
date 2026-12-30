@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
+import { actor, detect, feature, installMocks, monster, weapon } from './support/dnd5e-mocks.js'
 
 // Coverage of the multiattack detection in prepareMonsters for SRD 5.2 Multiattack text,
 // one or two monsters per phrasing. The parser was written for SRD 5.1 (see
@@ -24,8 +24,8 @@ import { installMocks, monster, detect } from './support/dnd5e-mocks.js'
 // srdReading records that reading; it isn't asserted, and each such row is listed as a
 // todo below.
 //
-// SRD material in this file: monster names, their Multiattack descriptions, attack names
-// and damage dice.
+// SRD material in this file: monster names, their Multiattack descriptions, attack names,
+// damage dice, and the fighter's Extra Attack features.
 //
 // This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by
 // Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is
@@ -356,5 +356,29 @@ describe('prepareMonsters multiattack detection, SRD 5.2 monsters', () => {
   const notReadTheSame = ['Ancient Bronze Dragon', 'Ancient Gold Dragon']
   it.each(srd52Multiattacks.filter(row => row.dnd5eDesc && !notReadTheSame.includes(row.monster)))('$monster: reads dnd5e\'s text the same: $dnd5eDesc', async ({ monster: name, dnd5eDesc, weapons, expected }) => {
     expect(await detect(monster(name, dnd5eDesc, weapons))).toEqual(expected)
+  })
+})
+
+// dnd5e's classes24 fighter has Extra Attack (level 5), Two Extra Attacks (11) and Three
+// Extra Attacks (20), each saying how many times the fighter attacks; a level 20 fighter
+// has all three. The descriptions' &Reference[Attack] flattens to "Attack".
+describe('prepareMonsters Extra Attack detection, SRD 5.2 fighter', () => {
+  const extraAttack = feature('Extra Attack', 'You can attack twice instead of once whenever you take the Attack action on your turn.')
+  const twoExtraAttacks = feature('Two Extra Attacks', 'You can attack three times instead of once whenever you take the Attack action on your turn.')
+  const threeExtraAttacks = feature('Three Extra Attacks', 'You can attack four times instead of once whenever you take the Attack action on your turn.')
+
+  it.each([
+    [5, [extraAttack], 2],
+    [11, [extraAttack, twoExtraAttacks], 3],
+    [20, [extraAttack, twoExtraAttacks, threeExtraAttacks], 4],
+  ])('gives a level %i fighter its attacks', async (level, features, attacks) => {
+    const fighter = actor('Fighter', [...features, weapon('Longsword', '1d8')], { type: 'character', level, classes: { fighter: level } })
+    expect(await detect(fighter)).toEqual({ Longsword: [attacks, true] })
+  })
+
+  // the feature names count, whatever order the items are in
+  it('reads Three Extra Attacks listed before Extra Attack', async () => {
+    const fighter = actor('Fighter', [threeExtraAttacks, twoExtraAttacks, extraAttack, weapon('Longsword', '1d8')], { type: 'character', level: 20, classes: { fighter: 20 } })
+    expect(await detect(fighter)).toEqual({ Longsword: [4, true] })
   })
 })

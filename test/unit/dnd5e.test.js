@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { formatAttackTargets, getCasterLevel, getCritThreshold, getDamageMessageData, getDamageOptions, getSpellMethod, simplifyFormula } from '../../scripts/system/dnd5e.js'
+import { formatAttackTargets, getCasterLevel, getClassLevel, getCritThreshold, getDamageMessageData, getDamageOptions, getSpellMethod, simplifyFormula } from '../../scripts/system/dnd5e.js'
 
 // These helpers are where dnd5e version differences live, so each version
 // branch gets its own test. dnd5e's own APIs are mocked as globals.
@@ -32,6 +32,21 @@ describe('getCasterLevel', () => {
 
   it('falls back to details.spellLevel without a character level', () => {
     expect(getCasterLevel({ type: 'character', system: { details: { level: 0, spellLevel: 7 } } })).toBe(7)
+  })
+})
+
+describe('getClassLevel', () => {
+  it('reads the levels of the class item with that identifier', () => {
+    const actor = { classes: { fighter: { system: { levels: 5 } }, rogue: { system: { levels: 6 } } }, system: { details: { level: 11 } } }
+    expect(getClassLevel(actor, 'fighter')).toBe(5)
+  })
+
+  it('falls back to the character level without that class', () => {
+    expect(getClassLevel({ classes: { rogue: { system: { levels: 6 } } }, system: { details: { level: 6 } } }, 'fighter')).toBe(6)
+  })
+
+  it('falls back to the character level without a classes property', () => {
+    expect(getClassLevel({ system: { details: { level: 9 } } }, 'fighter')).toBe(9)
   })
 })
 
